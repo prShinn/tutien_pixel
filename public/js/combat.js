@@ -31,6 +31,19 @@ const Combat = {
     return !["staff", "spear", "bow", "crossbow"].includes(style) || this.hasClearShot(player, target);
   },
 
+  // Cầm vũ khí tầm xa: kỹ năng tấn công bắn xa ít nhất bằng đòn thường. Phải khớp skillRange ở BE.
+  skillRange(skill, player = S.player) {
+    const base = Math.max(1, Number(skill?.range || 5)) * CFG.SKILL_RANGE_SCALE;
+    const ranged = ["staff", "bow", "crossbow"].includes(player?.equipment?.weapon?.basicAttack?.style);
+    return ranged ? Math.max(base, this.basicRange(player)) : base;
+  },
+
+  // Khớp BE: cầm vũ khí xa thì kỹ năng cũng cần đường bắn thông thoáng.
+  skillNeedsSight(skill, player = S.player) {
+    return Boolean(skill?.requiresLineOfSight)
+      || ["staff", "bow", "crossbow"].includes(player?.equipment?.weapon?.basicAttack?.style);
+  },
+
   basicRange(player = S.player) {
     const range = player?.equipment?.weapon?.basicAttack?.range;
     return Number.isFinite(range) && range > 0

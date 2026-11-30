@@ -2969,3 +2969,24 @@ body {
 .tip-scale { color: #9ecbff; font-size: 10px; }
 .tip-luck { color: #79c0ff; font-size: 10px; font-weight: 700; margin-top: 2px; }
 .tip-exl { color: #56d364; font-size: 10px; line-height: 1.4; }
+
+/* Bán nhiều một lúc (cột bán của shop) */
+.shop-bulk-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 6px; margin-bottom:4px; border-bottom:1px solid rgba(255,255,255,.08); font-size:11px; }
+.shop-bulk-bar label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+.shop-bulk-bar .sbtn:disabled { opacity:.45; cursor:not-allowed; }
+.shop-pick { flex:0 0 auto; width:16px; height:16px; margin:0 4px 0 0; cursor:pointer; }
+.inventory-toolbar { flex-wrap:wrap; }
+
+.profession-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.profession-random { width: 100%; margin-top: 8px; }
+.profession-hint { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
+
+/* Khung bán nhanh trong Hành Trang */
+.quick-sell-panel { border: 1px dashed #d7b65a; background: rgba(215,182,90,.07); padding: 6px; margin-bottom: 6px; flex: none; }
+.quick-sell-panel[hidden] { display: none; }
+.quick-sell-panel.drag-over { border-style: solid; background: rgba(215,182,90,.18); }
+.quick-sell-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; color: #f0c96b; }
+.quick-sell-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 5px 0; }
+.quick-sell-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.quick-sell-actions .sbtn:disabled { opacity: .4; cursor: not-allowed; }
+#inv-grid .isl.in-sell-tray { opacity: .3; }

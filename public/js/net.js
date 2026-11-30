@@ -60,7 +60,7 @@ const Net = {
         }
         if (type === "map.change" && S.player) {
           S.player.isTeleporting = false;
-          S.player.portalLocked = false;
+          S.player.portalLocked = true; S.player._portalLockOrigin = null; // phải bước ra khỏi cổng mới thử lại (tránh gửi map.change mỗi frame)
           UI.hideLoading();
         }
         UI.log(`⚠ ${response.error.message}`, "system");
@@ -78,19 +78,26 @@ const Net = {
             if (payload.skillCode) Net._throttleRejectedSkill(payload.skillCode, response.error);
             // Đòn thường bị BE báo hồi chiêu: chờ đúng phần còn lại thay vì gửi lại mỗi frame.
             else if (response.error.code === "COOLDOWN_ACTIVE" && Number(response.error.details?.remainingMs) > 0) {
-              S.atkCd = Math.max(Number(S.atkCd) || 0, Math.ceil(Number(response.error.details.remainingMs) / 16));
+              Net._markBasicCooldown(Number(response.error.details.remainingMs));
             }
           }
           if (type === "map.change" && S.player) {
             S.player.isTeleporting = false;
-            S.player.portalLocked = false;
+            S.player.portalLocked = true; S.player._portalLockOrigin = null; // phải bước ra khỏi cổng mới thử lại (tránh gửi map.change mỗi frame)
             UI.hideLoading();
           }
           if (type === "map.change" && response.error.code === "PORTAL_LOCKED") {
             UI.notify(response.error.message, "warning");
+          } else if (["combat.attack", "combat.skill"].includes(type) && response.error.code === "COOLDOWN_ACTIVE") {
+            // Chỉ là đồng bộ lại hồi chiêu với server (đã ghi nhận ở trên): không in log gây nhiễu.
           } else {
             UI.log(`⚠ ${response.error.message}`, "system");
           }
+        }
+        // Ack thành công cũng mang cooldownMs: ghi ngay, không phụ thuộc broadcast combat_result.
+        if (response?.ok && ["combat.attack", "combat.skill"].includes(type) && Number(response.cooldownMs) > 0) {
+          if (payload.skillCode) Net._markSkillCooldown(payload.skillCode, Number(response.cooldownMs));
+          else Net._markBasicCooldown(Number(response.cooldownMs));
         }
         onAck?.(response);
         resolve(response);
@@ -103,12 +110,27 @@ const Net = {
     return S.player?.skills?.find((item) => String(item.code) === code || String(item.id) === code || String(item._beId) === code) || null;
   },
 
+  // Hồi chiêu theo 2 đồng hồ: cdLeft (tick game, để vẽ HUD) và readyAt (giờ thật) để Tự Động không gửi sớm
+  // khi máy yếu làm vòng game chậm/nhanh lệch so với server.
+  _markSkillCooldown(skillCode, ms) {
+    const skill = Net._playerSkill(skillCode);
+    if (!skill || !(ms > 0)) return;
+    skill.cdLeft = Math.max(Number(skill.cdLeft) || 0, Math.ceil(ms / 16));
+    skill.readyAt = Math.max(Number(skill.readyAt) || 0, Date.now() + ms);
+  },
+
+  _markBasicCooldown(ms) {
+    if (!(ms > 0)) return;
+    S.atkCd = Math.max(Number(S.atkCd) || 0, Math.ceil(ms / 16));
+    S.atkReadyAt = Math.max(Number(S.atkReadyAt) || 0, Date.now() + ms);
+  },
+
   // BE từ chối kỹ năng: đồng bộ hồi chiêu thật, hoặc tạm khóa ô để Tự Động không gửi lại mỗi frame.
   _throttleRejectedSkill(skillCode, error = {}) {
     const skill = Net._playerSkill(skillCode);
     if (!skill) return;
     const remainingMs = Number(error.details?.remainingMs);
-    if (error.code === "COOLDOWN_ACTIVE" && remainingMs > 0) skill.cdLeft = Math.ceil(remainingMs / 16);
+    if (error.code === "COOLDOWN_ACTIVE" && remainingMs > 0) Net._markSkillCooldown(skillCode, remainingMs);
     else if (["SKILL_NOT_LEARNED", "SKILL_NOT_EQUIPPED", "SKILL_ROOT_MISMATCH"].includes(error.code)) skill.cdLeft = Math.ceil(10000 / 16);
     else if (error.code === "INSUFFICIENT_MP") skill.cdLeft = Math.max(Number(skill.cdLeft) || 0, Math.ceil(1000 / 16));
   },
@@ -332,10 +354,14 @@ const Net = {
     if (document.getElementById("shop-modal")?.classList.contains("open")) Shop.render();
   },
 
-  applyPlayerSnapshot(player, { render = true } = {}) {
+  applyPlayerSnapshot(player, { render = true, position = false } = {}) {
     if (!player || typeof player !== "object" || !S.player) return false;
     const prevSkills = S.player.skills;
-    Object.assign(S.player, player);
+    const next = { ...player };
+    // Vị trí trong snapshot đọc từ DB (lưu trễ ~2s) nên cũ hơn vị trí đang chạy: ghi đè sẽ kéo nhân vật giật lùi.
+    // Di chuyển do world_init / movement_corrected quyết định; chỉ hồi sinh mới lấy vị trí từ snapshot.
+    if (!position) for (const key of ["x", "y", "px", "py", "mapCode", "mapId", "positionVersion"]) delete next[key];
+    Object.assign(S.player, next);
     S.player.skills = prevSkills;
     if (typeof SkillSystem !== "undefined" && typeof SkillSystem.syncPlayerSkills === "function") {
       SkillSystem.syncPlayerSkills(S.player, player);
@@ -854,10 +880,8 @@ const Net = {
       socket.on("ground_loot_picked", ({ item, player, loot }) => {
         S.groundItems = S.groundItems.filter((entry) => entry.id !== item?.id);
         if (item?.id !== undefined) AutoLoot.complete(item.id);
-        if (player && S.player) {
-          Object.assign(S.player, player);
-          try { S.inventory = typeof player.jsonIventory === "string" ? JSON.parse(player.jsonIventory || "[]") : (player.inventory || S.inventory); } catch { }
-        }
+        // Qua applyPlayerSnapshot để giữ hồi chiêu kỹ năng (Object.assign thô xóa cdLeft → Tự Động gửi sớm, BE từ chối).
+        if (player && S.player) Net.applyPlayerSnapshot(player, { render: false });
         if (typeof Sound !== "undefined") {
           if (loot?.xu || item?.kind === "xu") Sound.play("coin");
           else Sound.play("item");
@@ -930,11 +954,8 @@ const Net = {
         if (attackerId === socket.id && S.player) {
           if (typeof mp === "number") S.player.mp = mp;
           S.combatGcd = Math.floor((gcdMs || 350) / 16);
-          if (!skillCode) S.atkCd = Math.floor((cooldownMs || 1000) / 16);
-          if (skillCode) {
-            const skill = S.player.skills?.find(item => item.id === skillCode || item.code === skillCode);
-            if (skill) skill.cdLeft = Math.floor((cooldownMs || 700) / 16);
-          }
+          if (!skillCode) Net._markBasicCooldown(Number(cooldownMs) || 1000);
+          else Net._markSkillCooldown(skillCode, Number(cooldownMs) || 700);
           if (Array.isArray(loot?.items)) {
             for (const item of loot.items) {
               const existing = S.inventory.find((entry) => entry.id === item.id);
@@ -990,7 +1011,7 @@ const Net = {
         else Render.combatFx(S.player.px, S.player.py, "skill", effectColor(effect));
         // Hồi chiêu phải gắn vào kỹ năng trong ô của người chơi, không phải object VFX từ SkillVFX.findSkill.
         const ownedSkill = Net._playerSkill(skillCode);
-        if (ownedSkill) ownedSkill.cdLeft = Math.floor((cooldownMs || 1000) / 16);
+        if (ownedSkill) Net._markSkillCooldown(skillCode, Number(cooldownMs) || 1000);
         if (skillName) Render.floatSkill(S.player.px, S.player.py, skillName, effectColor(effect));
         if (heal) UI.log(`${skill?.icon || "✦"} Hồi ${heal} HP`, "level");
         if (mpRestore) UI.log(`${skill?.icon || "✦"} Hồi ${mpRestore} MP`, "level");
@@ -1230,9 +1251,18 @@ const Net = {
     const mockMode = Boolean((!API.REAL_BACKEND_ONLY && typeof MockBackend !== "undefined" && MockBackend?.enabled));
     if (!this._autoLootEnabled || (!mockMode && (!this._isOnline || !socket?.connected)) || !S.player) return null;
     this._autoLootElapsed += Math.max(0, Number(dt) || 0);
-    if (this._autoLootElapsed < 320) return null;
+    if (this._autoLootElapsed < 450) return null; // nhặt lần lượt từng món, không hút cả đống cùng lúc
     this._autoLootElapsed = 0;
-    const nearby = AutoLoot.nearby(S.groundItems, S.player, { radius: 22, tileSize: CFG.TS });
+    // Đồ vừa rơi phải nằm trên đất ~1.2s để người chơi kịp thấy (kiểu MU/KPAH), rồi mới tự nhặt.
+    const now = Date.now();
+    const seen = this._lootSeenAt || (this._lootSeenAt = new Map());
+    for (const drop of S.groundItems || []) if (!seen.has(drop.id)) seen.set(drop.id, now);
+    if (seen.size > (S.groundItems?.length || 0) + 32) {
+      const live = new Set((S.groundItems || []).map((drop) => drop.id));
+      for (const id of seen.keys()) if (!live.has(id)) seen.delete(id);
+    }
+    const nearby = AutoLoot.nearby(S.groundItems, S.player, { radius: 22, tileSize: CFG.TS })
+      .filter((drop) => now - (seen.get(drop.id) ?? now) >= 1200);
     for (const drop of nearby) {
       if (!AutoLoot.claim(drop.id)) continue;
       return this.pickupLoot(drop.id, { automatic: true, claimed: true });
@@ -1283,7 +1313,7 @@ const Net = {
         if (!movement?.ok) {
           if (S.player) {
             S.player.isTeleporting = false;
-            S.player.portalLocked = false;
+            S.player.portalLocked = true; S.player._portalLockOrigin = null; // phải bước ra khỏi cổng mới thử lại (tránh gửi map.change mỗi frame)
           }
           UI.hideLoading();
           return;
@@ -1319,7 +1349,7 @@ const Net = {
     try {
       const response = await Net.mutate("POST", API.PATHS.player.respawn, {});
       if (!response?.player) throw new Error(response?.error || "Máy chủ chưa hỗ trợ hồi sinh.");
-      Net.applyPlayerSnapshot(response.player, { render: false });
+      Net.applyPlayerSnapshot(response.player, { render: false, position: true });
       const isMock = !API.REAL_BACKEND_ONLY && typeof MockBackend !== "undefined" && MockBackend?.enabled;
       if (!isMock && socket?.connected) {
         const joined = await Net.command("world.join", {});

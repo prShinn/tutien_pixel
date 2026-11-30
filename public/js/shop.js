@@ -162,6 +162,54 @@ const Shop = {
     const sell = document.getElementById("shop-sell-list");
     if (!sell) return;
     sell.innerHTML = '<div class="shop-col-head">BÁN VẬT PHẨM</div>';
+    // Bán nhiều: tick chọn từng dòng (mặc định bán cả chồng, chỉnh được SL) rồi bấm "Bán đã chọn".
+    const picks = this._sellPicks || (this._sellPicks = new Map());
+    const liveKeys = new Set(S.inventory.map((entry) => String(entry.instanceId || entry.itemCode || entry.id)));
+    for (const key of [...picks.keys()]) if (!liveKeys.has(key)) picks.delete(key);
+    const bulkBar = document.createElement("div");
+    bulkBar.className = "shop-bulk-bar";
+    const allLabel = document.createElement("label");
+    const allBox = document.createElement("input");
+    allBox.type = "checkbox";
+    allLabel.append(allBox, document.createTextNode(" Chọn hết"));
+    const bulkBtn = document.createElement("button");
+    bulkBtn.type = "button";
+    bulkBtn.className = "sbtn ssell";
+    bulkBar.append(allLabel, bulkBtn);
+    sell.appendChild(bulkBar);
+    const rowControls = [];
+    const refreshBulk = () => {
+      let lines = 0, xu = 0;
+      for (const row of rowControls) {
+        if (!row.box.checked) continue;
+        lines += 1;
+        xu += row.unitPrice * Math.max(0, Math.min(row.max, Number(row.quantity.value) || 0));
+      }
+      bulkBtn.disabled = lines === 0;
+      bulkBtn.textContent = lines ? `Bán đã chọn (${lines}) · +${xu.toLocaleString("vi-VN")} xu` : "Bán đã chọn";
+      allBox.checked = rowControls.length > 0 && lines === rowControls.length;
+    };
+    allBox.onchange = () => {
+      for (const row of rowControls) {
+        row.box.checked = allBox.checked;
+        if (allBox.checked) { picks.set(row.key, true); row.quantity.value = String(row.max); } else picks.delete(row.key);
+      }
+      refreshBulk();
+    };
+    bulkBtn.onclick = async () => {
+      const chosen = rowControls.filter((row) => row.box.checked);
+      const items = [];
+      for (const row of chosen) {
+        const amount = Shop.readQuantity(row.quantity, row.max);
+        if (amount == null) return;
+        items.push({ itemCode: row.itemCode, quantity: amount, ...(row.instanceId ? { instanceId: row.instanceId } : {}) });
+      }
+      if (!items.length) return;
+      if (items.length > 25) return UI.notify("Mỗi lần bán tối đa 25 dòng vật phẩm.", "warning");
+      if (!window.confirm(`Bán ${items.length} dòng vật phẩm? Thao tác không hoàn tác.`)) return;
+      bulkBtn.disabled = true;
+      try { await Shop.sellMany(items); } finally { bulkBtn.disabled = false; }
+    };
     if (!S.inventory.length) {
       const empty = document.createElement("div");
       empty.className = "shop-empty";
@@ -203,6 +251,22 @@ const Shop = {
       div.append(icon, info, price);
       const quantity = this.quantityControl(Math.max(1, Number(item.count || 1)));
       div.appendChild(quantity.parentElement);
+      const rowKey = String(entry.instanceId || entry.itemCode || entry.id);
+      const pick = document.createElement("input");
+      pick.type = "checkbox";
+      pick.className = "shop-pick";
+      pick.setAttribute("aria-label", `Chọn bán ${item.name || item.id}`);
+      pick.checked = picks.has(rowKey);
+      if (pick.checked) quantity.value = String(Math.max(1, Number(item.count || 1)));
+      const row = { key: rowKey, box: pick, quantity, max: Math.max(1, Number(item.count || 1)), unitPrice: unitSellPrice,
+        itemCode: item.itemCode || item.id, instanceId: item.isInstance && item.instanceId ? item.instanceId : null };
+      rowControls.push(row);
+      pick.onchange = () => {
+        if (pick.checked) { picks.set(rowKey, true); quantity.value = String(row.max); } else picks.delete(rowKey);
+        refreshBulk();
+      };
+      quantity.addEventListener("input", refreshBulk);
+      div.prepend(pick);
       const btn = document.createElement("button");
       btn.className = "sbtn ssell";
       btn.textContent = "Bán";
@@ -215,6 +279,8 @@ const Shop = {
       div.appendChild(btn);
       sell.appendChild(div);
     });
+    refreshBulk();
+    bulkBar.hidden = sellableCount === 0;
     if (S.inventory.length && !sellableCount) {
       const empty = document.createElement("div");
       empty.className = "shop-empty";
@@ -260,6 +326,201 @@ const Shop = {
     UI.log(`Mua: ${item.icon} ${item.name} x${amount} (-${totalPrice} xu)`, "loot");
     UI.buildInv(); UI.update();
     this.render();
+  },
+
+  // ── Khay bán nhanh trong Hành Trang: kéo thả (hoặc bấm) vật phẩm vào khung rồi bán cả khung ──
+  TRAY_SIZE: 24, // không vượt giới hạn 25 dòng/lần của BE
+  _tray: [],
+  trayOpen: false,
+
+  trayKey(entry) {
+    return String(entry?.instanceId || entry?.itemCode || entry?.id || "");
+  },
+
+  // Thông tin bán của một ô túi đồ; null nếu vật phẩm không bán được.
+  sellInfo(entry) {
+    const item = entry && GameData.itemWithCurrentDetails(entry);
+    if (!item || item.currency === "LINH_THACH" || !(Number(item.giaBan) > 0)) return null;
+    const isEquipment = String(item.type || item.loai || "").toUpperCase() === "EQUIPMENT";
+    const unitPrice = isEquipment && typeof GAME_BALANCE?.calcEquipmentSellPrice === "function"
+      ? GAME_BALANCE.calcEquipmentSellPrice(item.giaBan || 0, item.enhanceLevel || 0, item.rarity || "NORMAL")
+      : Number(item.giaBan) || 0;
+    const quantity = Math.max(1, Number(item.count || 1));
+    // "Đồ thường": trang bị phẩm Thường, chưa cường hóa, không May Mắn, không dòng phụ.
+    const isJunk = isEquipment && String(item.rarity || "NORMAL").toUpperCase() === "NORMAL"
+      && !(Number(item.enhanceLevel || 0) > 0) && !item.hasLuck && !item.exlOptions?.length;
+    return {
+      key: this.trayKey(entry), item, quantity, xu: unitPrice * quantity, isJunk,
+      line: {
+        itemCode: item.itemCode || item.id,
+        quantity,
+        ...(entry.isInstance && entry.instanceId ? { instanceId: entry.instanceId } : {}),
+      },
+    };
+  },
+
+  // Dòng đang nằm trong khay, đã bỏ những món không còn trong túi.
+  trayRows() {
+    const byKey = new Map(S.inventory.map((entry) => [this.trayKey(entry), entry]));
+    const rows = this._tray.map((key) => this.sellInfo(byKey.get(key))).filter(Boolean);
+    this._tray = rows.map((row) => row.key);
+    return rows;
+  },
+
+  toggleQuickSell(open = !this.trayOpen) {
+    if (this._quickSelling) return;
+    this.trayOpen = Boolean(open);
+    this._tray = [];
+    UI.hideTip();
+    UI.buildInv();
+  },
+
+  addToTray(index, { silent = false } = {}) {
+    if (!this.trayOpen || this._quickSelling) return false;
+    const info = this.sellInfo(S.inventory[index]);
+    if (!info) {
+      if (!silent) UI.notify("Vật phẩm này không thể bán.", "warning");
+      return false;
+    }
+    if (this._tray.includes(info.key)) return false;
+    if (this._tray.length >= this.TRAY_SIZE) {
+      if (!silent) UI.notify(`Khung bán đã đầy (${this.TRAY_SIZE} ô).`, "warning");
+      return false;
+    }
+    this._tray.push(info.key);
+    if (!silent) UI.buildInv();
+    return true;
+  },
+
+  removeFromTray(key) {
+    if (this._quickSelling) return;
+    this._tray = this._tray.filter((entry) => entry !== key);
+    UI.hideTip();
+    UI.buildInv();
+  },
+
+  addJunkToTray() {
+    let added = 0;
+    S.inventory.forEach((entry, index) => {
+      if (this.sellInfo(entry)?.isJunk && this.addToTray(index, { silent: true })) added += 1;
+    });
+    if (!added) UI.notify("Không còn trang bị thường nào để thêm.", "warning");
+    UI.buildInv();
+  },
+
+  // Gắn hành vi cho một ô túi đồ khi khay đang mở: kéo hoặc bấm để bỏ vào khung.
+  bindTraySource(element, index) {
+    if (this._tray.includes(this.trayKey(S.inventory[index]))) element.classList.add("in-sell-tray");
+    element.draggable = true;
+    element.ondragstart = (event) => {
+      UI.hideTip();
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", `inv:${index}`);
+    };
+    element.onclick = () => { UI.hideTip(); this.addToTray(index); };
+    element.ondblclick = null; // đang bán thì nhấp đúp không được trang bị/dùng nhầm
+  },
+
+  bindTrayDropZones() {
+    if (this._trayBound) return;
+    const panel = document.getElementById("quick-sell-panel");
+    const bag = document.getElementById("inv-grid");
+    if (!panel || !bag) return;
+    this._trayBound = true;
+    const payload = (event) => String(event.dataTransfer?.getData("text/plain") || "");
+    panel.addEventListener("dragover", (event) => { event.preventDefault(); panel.classList.add("drag-over"); });
+    panel.addEventListener("dragleave", (event) => { if (!panel.contains(event.relatedTarget)) panel.classList.remove("drag-over"); });
+    panel.addEventListener("drop", (event) => {
+      event.preventDefault();
+      panel.classList.remove("drag-over");
+      const match = payload(event).match(/^inv:(\d+)$/);
+      if (match) this.addToTray(Number(match[1]));
+    });
+    // Kéo ngược từ khung về túi để lấy ra.
+    bag.addEventListener("dragover", (event) => { if (this.trayOpen) event.preventDefault(); });
+    bag.addEventListener("drop", (event) => {
+      if (!this.trayOpen) return;
+      event.preventDefault();
+      const data = payload(event);
+      if (data.startsWith("tray:")) this.removeFromTray(data.slice(5));
+    });
+  },
+
+  renderTray() {
+    const panel = document.getElementById("quick-sell-panel");
+    const grid = document.getElementById("quick-sell-grid");
+    if (!panel || !grid) return;
+    this.bindTrayDropZones();
+    panel.hidden = !this.trayOpen;
+    document.getElementById("inv-quicksell-btn")?.classList.toggle("active", this.trayOpen);
+    if (!this.trayOpen) return;
+    const rows = this.trayRows();
+    const cells = Array.from({ length: this.TRAY_SIZE }, (_, slot) => {
+      const row = rows[slot];
+      const cell = document.createElement("div");
+      cell.className = row ? "isl" : "isl empty";
+      if (!row) return cell;
+      const icon = UI.createPixelIcon(row.item, "", "inventory-pixel-icon");
+      const count = document.createElement("span");
+      count.className = "icnt";
+      count.textContent = `x${row.quantity}`;
+      cell.replaceChildren(icon, count);
+      if (typeof ItemFX !== "undefined") ItemFX.decorateSlotElement(cell, row.item);
+      cell.draggable = true;
+      cell.ondragstart = (event) => {
+        UI.hideTip();
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", `tray:${row.key}`);
+      };
+      cell.onclick = () => this.removeFromTray(row.key);
+      cell.onmouseenter = (event) => UI.showTip(row.item, event);
+      cell.onmousemove = (event) => UI.moveTip(event);
+      cell.onmouseleave = () => UI.hideTip();
+      return cell;
+    });
+    grid.replaceChildren(...cells);
+    const total = rows.reduce((sum, row) => sum + row.xu, 0);
+    const summary = document.getElementById("quick-sell-total");
+    if (summary) summary.textContent = rows.length
+      ? `${rows.length} ô · +${total.toLocaleString("vi-VN")} xu`
+      : "Kéo vật phẩm từ túi thả vào đây";
+    const sellButton = document.getElementById("quick-sell-confirm");
+    if (sellButton) sellButton.disabled = !rows.length || Boolean(this._quickSelling);
+  },
+
+  async sellTray() {
+    if (this._quickSelling) return;
+    const rows = this.trayRows();
+    if (!rows.length) return;
+    const total = rows.reduce((sum, row) => sum + row.xu, 0);
+    const lines = rows.map((row) => `• ${row.item.name || row.item.id} x${row.quantity} (+${row.xu} xu)`);
+    const message = [`Bán ${rows.length} ô, nhận khoảng ${total.toLocaleString("vi-VN")} xu?`, "Không thể hoàn tác.", "", ...lines];
+    if (!window.confirm(message.join(String.fromCharCode(10)))) return;
+    this._quickSelling = true;
+    this.renderTray();
+    try {
+      await this.sellMany(rows.map((row) => row.line)); // bán xong, món không còn trong túi tự rời khung
+    } finally {
+      this._quickSelling = false;
+      this.renderTray();
+    }
+  },
+
+  // Bán hàng loạt: server xử lý trong một transaction (thiếu món nào thì không bán món nào).
+  async sellMany(items) {
+    if (!authToken) return UI.notify("Hãy đăng nhập BE.", "warning");
+    try {
+      const result = await Net.mutate("POST", API.PATHS.player.sellBatch, { items });
+      if (!result?.player) return UI.notify(result?.error || result?.message || "Không thể bán vật phẩm.", "error");
+      Net.applyPlayerSnapshot(result.player, { render: false });
+      this._sellPicks?.clear();
+      const qty = result.result?.quantity || 0, xu = result.result?.price || 0;
+      UI.log(`Bán ${items.length} dòng (${qty} vật phẩm): +${xu} xu`, "loot");
+      UI.notify(`Đã bán ${qty} vật phẩm (+${xu} xu).`, "success");
+      UI.buildInv(); UI.update(); this.render();
+    } catch (error) {
+      UI.notify(error.message || "Không thể bán vật phẩm.", "error");
+    }
   },
 
   async sell(idx, quantity = 1) {

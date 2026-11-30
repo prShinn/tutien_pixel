@@ -59,7 +59,7 @@ const SkillVFX = {
     VAN_MOC_THANH: "forest", MOC_HON_DON: "wood-spirit",
     BANG_TIEN: "ice-arrow", THUY_KHIEN: "water-shield", HAN_TRI: "ice-pool",
     THUY_LUU: "water-current", CUU_THIEN_BANG: "snowfall", THUYET_HAI: "tide",
-    HOA_CAU: "fireball", HOA_YEM: "candle-flame", LIEN_HOA: "fire-lotus",
+    HOA_CAU: "fireball", HOA_YEM: "flame-field", LIEN_HOA: "fire-lotus",
     PHAN_THIEN: "solar-mark", THIEN_HOA_LIEN: "volcanic-lotus", HOA_VUC: "flame-field",
     THO_KICH: "stone-strike", THO_GIAP: "stone-armor", SON_CHAN: "quake",
     DIA_MACH: "earth-rune", SON_HA_DAI_THAN: "mountain-slam", THACH_LUYEN: "stone-cage",
@@ -404,7 +404,7 @@ const SkillVFX = {
       this.playCast(skill, source, [source], mode);
       return;
     }
-    const maxRange = Number(skill.range || 5) * CFG.SKILL_RANGE_SCALE;
+    const maxRange = Combat.skillRange(skill, source);
     const target = (S.target && !S.target.dead && dist(S.target.px, S.target.py, source.px, source.py) <= maxRange)
       ? S.target
       : (S.monsters || [])
@@ -437,7 +437,7 @@ const SkillVFX = {
     } else {
       // Area damage can hit multiple enemies but the cast has one visual center.
       const visualTargets = mode === "impact" && profile.aoe ? targets.slice(0, 1) : targets;
-      if (mode === "impact" && profile.aoe && profile.aoeR > 0 && targets[0]) {
+      if (mode === "impact" && profile.aoe && profile.aoeR > 0 && targets[0] && !this.customImpactForms.has(profile.form)) {
         // Vòng vùng ảnh hưởng đúng bán kính BE (dienRong × SKILL_RANGE_SCALE ô) + tia đánh trúng từng mục tiêu phụ.
         this.drawAreaRing(targets[0], profile.aoeR * this.areaRadiusScale, palette, progress);
         for (const extra of targets.slice(1)) this.drawBurst(extra, palette, progress, 1, 0, 0.75);
@@ -589,6 +589,130 @@ const SkillVFX = {
     if (outcome.critical && progress > 0.55) this.drawBurst(point, { ...palette, main: palette.light }, progress, profile.tier + 1, profile.aoeR);
   },
 
+  customImpactForms: new Set(["fireball", "flame-field", "volcanic-lotus"]),
+  projectileForms: new Set(["projectile", "fireball", "arrow", "bolt", "ice-arrow", "wood-spirit", "shadow-needles", "candle-flame", "crossbow-bolt", "arrow-volley"]),
+
+  // Hỏa Cầu: cầu lửa nhỏ phát sáng + vệt tàn lửa, bay tới mục tiêu rồi nổ gọn (tia lửa văng + khói).
+  // Vài arc/gradient mỗi frame, blend "lighter" cho cảm giác cháy sáng mà vẫn nhẹ máy.
+  drawFireball(origin, point, palette, progress, tier = 1) {
+    const HIT = 0.62;
+    const dx = point.x - origin.x, dy = point.y - origin.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const ux = dx / length, uy = dy / length;
+    const big = tier >= 3 ? 1.35 : 1;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    if (progress < HIT) {
+      const t = progress / HIT;
+      const travel = t * t * (3 - 2 * t);
+      const arc = Math.sin(travel * Math.PI) * Math.min(10, length * 0.12);
+      const hx = origin.x + dx * travel, hy = origin.y + dy * travel - arc;
+      for (let i = 1; i <= 7; i += 1) {
+        const back = i * 2.1;
+        const wob = Math.sin(progress * 40 + i * 1.7) * (0.4 + i * 0.12);
+        const ex = hx - ux * back - uy * wob, ey = hy - uy * back + ux * wob + i * 0.15;
+        ctx.globalAlpha = Math.max(0, 0.75 - i * 0.1);
+        ctx.fillStyle = i < 3 ? "#ffd25a" : (i < 5 ? "#ff7a1c" : "#c2361a");
+        ctx.beginPath(); ctx.arc(ex, ey, Math.max(0.5, (2.4 - i * 0.28) * big), 0, Math.PI * 2); ctx.fill();
+      }
+      const flick = 1 + Math.sin(progress * 60) * 0.12;
+      const glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, 5.5 * big * flick);
+      glow.addColorStop(0, "rgba(255,230,160,0.95)");
+      glow.addColorStop(0.35, "rgba(255,120,30,0.8)");
+      glow.addColorStop(1, "rgba(255,70,10,0)");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(hx, hy, 5.5 * big * flick, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff6d8";
+      ctx.beginPath(); ctx.arc(hx, hy, 1.6 * big, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const b = (progress - HIT) / (1 - HIT);
+      const fade = 1 - b;
+      const r = (4 + b * 7) * big;
+      const flash = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, r);
+      flash.addColorStop(0, "rgba(255,245,200," + (0.95 * fade) + ")");
+      flash.addColorStop(0.45, "rgba(255,140,30," + (0.7 * fade) + ")");
+      flash.addColorStop(1, "rgba(200,40,10,0)");
+      ctx.fillStyle = flash;
+      ctx.beginPath(); ctx.arc(point.x, point.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.85 * fade;
+      ctx.strokeStyle = "#ffb347";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(point.x, point.y, (3 + b * 9) * big, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 9; i += 1) {
+        const a = (i / 9) * Math.PI * 2 + i * 0.37;
+        const d = (2 + b * (8 + (i % 3) * 2)) * big;
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = i % 2 ? "#ffd25a" : "#ff6a1a";
+        ctx.beginPath(); ctx.arc(point.x + Math.cos(a) * d, point.y + Math.sin(a) * d * 0.8 - b * 3, Math.max(0.4, 1.2 * fade), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 0.35 * fade;
+      ctx.fillStyle = "#3a2a24";
+      ctx.beginPath(); ctx.arc(point.x, point.y - 3 - b * 6, 2 + b * 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  // Hỏa Yểm / Hỏa Vực: thiêu cháy cả vùng (đúng bán kính trúng BE): đất cháy xém + nhiều lưỡi lửa bập bùng
+  // phân bố đều trong vùng + tàn lửa bay lên. Số lưỡi lửa có giới hạn để máy yếu vẫn 60 FPS.
+  drawFlameField(point, palette, progress, profile) {
+    const R = Math.max(8, Number(profile.aoeR || 1.5) * this.areaRadiusScale);
+    const ignite = Math.min(1, progress / 0.22);
+    const fade = progress < 0.75 ? 1 : Math.max(0, (1 - progress) / 0.25);
+    ctx.save();
+    const scorch = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, Math.max(1, R * ignite));
+    scorch.addColorStop(0, "rgba(90,20,8," + (0.42 * fade) + ")");
+    scorch.addColorStop(0.7, "rgba(150,40,10," + (0.25 * fade) + ")");
+    scorch.addColorStop(1, "rgba(150,40,10,0)");
+    ctx.fillStyle = scorch;
+    ctx.beginPath(); ctx.arc(point.x, point.y, R * ignite, 0, Math.PI * 2); ctx.fill();
+    const tongues = Math.min(16, 7 + Math.round(R * 0.45) + (profile.tier >= 3 ? 3 : 0));
+    const golden = 2.39996;
+    for (let i = 0; i < tongues; i += 1) {
+      const rr = R * 0.92 * Math.sqrt((i + 0.5) / tongues);
+      if (rr > R * ignite) continue;
+      const a = i * golden;
+      const x = point.x + Math.cos(a) * rr, y = point.y + Math.sin(a) * rr;
+      const start = (i % 5) * 0.03;
+      const local = Math.max(0, Math.min(1, (progress - start) / 0.25));
+      const flick = 0.7 + 0.3 * Math.sin(progress * 34 + i * 2.1);
+      const h = (4.2 + (i % 3) * 1.6) * local * flick * fade * (profile.tier >= 3 ? 1.3 : 1);
+      if (h < 0.6) continue;
+      const w = 1.05 + (i % 2) * 0.4;
+      const sway = Math.sin(progress * 22 + i) * 0.8;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = i % 3 ? "#e8461a" : "#c92e14";
+      ctx.beginPath();
+      ctx.moveTo(x - w, y);
+      ctx.quadraticCurveTo(x - w * 0.9, y - h * 0.55, x + sway, y - h);
+      ctx.quadraticCurveTo(x + w * 0.9, y - h * 0.55, x + w, y);
+      ctx.closePath(); ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = "#ffb43c";
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.5, y);
+      ctx.quadraticCurveTo(x - w * 0.4, y - h * 0.4, x + sway * 0.6, y - h * 0.68);
+      ctx.quadraticCurveTo(x + w * 0.4, y - h * 0.4, x + w * 0.5, y);
+      ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const a = i * golden * 1.7;
+      const rr = R * 0.8 * (((i * 37) % 10) / 10);
+      const rise = ((progress * 1.6 + i * 0.13) % 1);
+      ctx.globalAlpha = (1 - rise) * 0.9 * fade;
+      ctx.fillStyle = i % 2 ? "#ffd25a" : "#ff8a2a";
+      ctx.beginPath(); ctx.arc(point.x + Math.cos(a) * rr, point.y + Math.sin(a) * rr - rise * 14, 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 0.3 * fade * (1 - Math.max(0, progress - 0.5));
+    ctx.strokeStyle = "#ff7a2c";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(point.x, point.y, R * ignite, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  },
+
   loadImpactAtlas() {
     if (!this.impactAtlasImage && typeof Image !== "undefined") {
       this.impactAtlasImage = new Image();
@@ -598,6 +722,11 @@ const SkillVFX = {
 
   drawElementalImpact(point, profile, progress, outcome = {}) {
     if (outcome.miss || !ctx) return;
+    // Sprite nổ chung theo hệ: chỉ là điểm nhấn nhỏ khi trúng. Skill có hiệu ứng riêng hoặc diện rộng tự vẽ phần nổ.
+    if (profile.aoe || this.customImpactForms.has(profile.form)) return;
+    const hitAt = this.projectileForms.has(profile.form) ? 0.62 : 0;
+    if (progress < hitAt) return;
+    progress = (progress - hitAt) / (1 - hitAt);
     const rows = { LOI: 0, HOA: 1, THUY: 2, THO: 3, MOC: 4 };
     const row = rows[String(profile.root || "").toUpperCase()];
     if (row === undefined) return;
@@ -605,7 +734,7 @@ const SkillVFX = {
     if (!atlas?.complete || !atlas.naturalWidth || !atlas.naturalHeight) return;
     const tier = Math.max(1, Number(profile.tier || 1));
     const frame = Math.min(3, Math.max(0, Math.floor(progress * 4)));
-    const size = Math.min(58, 42 + (tier - 1) * 5);
+    const size = Math.min(34, 22 + (tier - 1) * 4);
     const frameWidth = Math.floor(atlas.naturalWidth / 4);
     const frameHeight = Math.floor(atlas.naturalHeight / 5);
     ctx.save();
@@ -797,6 +926,23 @@ const SkillVFX = {
     const grow = Math.min(1, progress / 0.35);
     const r = radius * grow;
     const alpha = Math.max(0.18, 0.85 - progress * 0.6);
+    // Vùng ảnh hưởng rõ ràng (đúng bán kính trúng ở BE): nền mờ + viền sáng + sóng chấn lan từ tâm.
+    // Chỉ vài lệnh arc mỗi frame/đòn → nhẹ cho máy yếu.
+    const fade = Math.max(0, 1 - Math.max(0, progress - 0.35) / 0.65);
+    ctx.save();
+    ctx.globalAlpha = 0.2 * fade;
+    ctx.fillStyle = palette.main;
+    ctx.beginPath(); ctx.arc(point.x, point.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.9 * fade;
+    ctx.strokeStyle = palette.light;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(point.x, point.y, r, 0, Math.PI * 2); ctx.stroke();
+    const wave = radius * Math.min(1, progress / 0.6);
+    ctx.globalAlpha = 0.55 * fade;
+    ctx.strokeStyle = palette.main;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(point.x, point.y, wave * 0.6, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
     const count = Math.max(16, Math.round(r * 1.6));
     for (let i = 0; i < count; i += 1) {
       const angle = (i / count) * Math.PI * 2;
@@ -916,6 +1062,7 @@ const SkillVFX = {
   },
 
   drawProjectile(origin, point, palette, progress, form, tier) {
+    if (form === "fireball") return this.drawFireball(origin, point, palette, progress, tier);
     if (form === "fireball" && progress >= 0.62) {
       const burst = (progress - 0.62) / 0.38;
       this.drawBurst(point, palette, burst, tier, 0, 1 - burst);
@@ -1086,6 +1233,7 @@ const SkillVFX = {
   },
 
   drawField(point, palette, progress, profile, form) {
+    if (form === "flame-field") return this.drawFlameField(point, palette, progress, profile);
     const maxRadius = 12 + Math.min(profile.aoeR || 0, 3) * 5 + (profile.tier >= 3 ? 8 : 0);
     const expand = Math.min(1, progress * 1.6);
     const radius = 5 + expand * maxRadius;

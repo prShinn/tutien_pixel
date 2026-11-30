@@ -515,7 +515,8 @@ function drawMap() {
     ctx.beginPath(); ctx.arc(px, py, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#ffe0d8";
     ctx.font = `${Math.max(9, size * 3)}px Segoe UI`;
-    ctx.fillText(`${pack.templateId} ×${pack.count}`, px + 5, py - 5);
+    const def = monsterDef(pack.templateId);
+    ctx.fillText(`Lv${def?.level ?? "?"} ${def?.name || pack.templateId} ×${pack.count}`, px + 5, py - 5);
   }
   if (editor.layer === "monster") {
     const x = $("monster-center-x").valueAsNumber, y = $("monster-center-y").valueAsNumber;
@@ -572,7 +573,7 @@ function renderPalette() {
   host.innerHTML = "";
   const entries = PALETTES[editor.layer] || [];
   if (!entries.length) {
-    const hints = { portal: "Nhấp vào bản đồ để đặt portal nguồn.", monster: "Nhấp vào bản đồ để đặt tâm bãi quái." };
+    const hints = { portal: "Nhấp vào bản đồ để đặt portal nguồn.", monster: "Chọn loại quái, nhấp chỗ trống để đặt bãi ngay; nhấp vòng tròn để chọn, giữ chuột kéo để dời bãi." };
     host.textContent = hints[editor.layer] || "Nhấp vào bản đồ để đặt điểm xuất hiện.";
     return;
   }
@@ -590,9 +591,8 @@ function renderPalette() {
 function paintAt(x, y) {
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= editor.width || y >= editor.height) return;
   if (editor.layer === "monster") {
-    $("monster-center-x").value = x;
-    $("monster-center-y").value = y;
-    requestDraw();
+    monsterPointerDown(x, y); // chạm (touch) = đặt/chọn bãi; kéo chuột xử lý ở pointer handlers
+    editor.dragPackId = null;
     return;
   }
   if (editor.layer === "npc") {
@@ -1104,11 +1104,7 @@ function resetMonsterPackForm() {
   $("monster-pack-id").value = "";
   $("monster-center-x").value = "";
   $("monster-center-y").value = "";
-  $("monster-count").value = 4;
-  $("monster-radius").value = 18;
-  $("monster-aggro").value = 40;
-  $("monster-leash").value = 72;
-  $("monster-chase").value = 7000;
+  applyPackPreset($("monster-template").value);
   $("delete-monster-pack").disabled = true;
   updateMonsterTemplateMeta();
   renderMonsterPackList();
@@ -1145,16 +1141,19 @@ function renderMonsterPackList() {
   const host = $("monster-pack-list");
   if (!host) return;
   if (!editor.monsterSpawns.length) {
-    host.innerHTML = '<p class="hint">Map chưa có bãi quái. Nhấp chuột lên bản đồ để đặt bãi quái đầu tiên.</p>';
+    host.innerHTML = '<p class="hint">Map chưa có bãi quái. Chọn loại quái rồi nhấp lên bản đồ để đặt bãi; kéo vòng tròn để dời bãi.</p>';
     return;
   }
   host.innerHTML = "";
-  for (const pack of editor.monsterSpawns) {
-    const monster = editor.monsterCatalog.find((item) => item.id === pack.templateId || item.code === pack.templateId);
+  // Sắp theo cấp để dễ soát độ khó tăng dần trên map.
+  const sorted = editor.monsterSpawns.map((pack) => ({ pack, monster: monsterDef(pack.templateId) }))
+    .sort((a, b) => Number(a.monster?.level || 0) - Number(b.monster?.level || 0));
+  for (const { pack, monster } of sorted) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `portal-item${pack.packId === editor.selectedMonsterPackId ? " active" : ""}`;
-    button.textContent = `${monster?.name || pack.templateId} ×${pack.count} · (${pack.centerX}, ${pack.centerY})`;
+    const kind = { ELITE: " · Tinh anh", BOSS: " · BOSS" }[String(monster?.type || "").toUpperCase()] || "";
+    button.textContent = `Lv${monster?.level ?? "?"} ${monster?.name || pack.templateId}${kind} ×${pack.count} · (${pack.centerX}, ${pack.centerY})`;
     button.addEventListener("click", () => selectMonsterPack(pack.packId));
     host.appendChild(button);
   }
@@ -1230,6 +1229,83 @@ function deleteMonsterPack() {
   editor.dirty = true;
   window.showToast?.("Đã xóa bãi quái. Hãy bấm 'Lưu map' để cập nhật MySQL.", "info");
   setStatus("Đã gỡ bãi quái khỏi bản đang sửa. Bấm Lưu map để ghi thay đổi.", "ok");
+}
+
+// Mặc định theo loại quái (đơn vị ô map): [số lượng, bán kính, phạm vi đuổi, dây cương, thời gian đuổi ms].
+const PACK_PRESETS = { NORMAL: [5, 5, 22, 34, 4500], ELITE: [3, 4, 28, 40, 6000], BOSS: [1, 2, 32, 30, 8000] };
+
+function monsterDef(templateId) {
+  return editor.monsterCatalog.find((item) => String(item.code || item.id) === templateId)
+    || editor.monsters.find((item) => String(item.code || item.id) === templateId) || null;
+}
+
+function applyPackPreset(templateId) {
+  const type = String(monsterDef(templateId)?.type || "NORMAL").toUpperCase();
+  const [count, radius, aggro, leash, chase] = PACK_PRESETS[type] || PACK_PRESETS.NORMAL;
+  $("monster-count").value = count;
+  $("monster-radius").value = radius;
+  $("monster-aggro").value = aggro;
+  $("monster-leash").value = leash;
+  $("monster-chase").value = chase;
+}
+
+function packAt(x, y) {
+  let best = null, bestDistance = Infinity;
+  for (const pack of editor.monsterSpawns) {
+    const distance = Math.hypot(pack.centerX - x, pack.centerY - y);
+    if (distance <= Math.max(2, Math.min(6, Number(pack.radius) || 2)) && distance < bestDistance) { best = pack; bestDistance = distance; }
+  }
+  return best;
+}
+
+function isPackTile(x, y) {
+  const ground = editor.ground[y]?.[x], object = editor.objects[y]?.[x];
+  const obstacles = [TILE.WATER, TILE.WALL, TILE.TREE, TILE.MOUNTAIN];
+  return ground !== undefined && !obstacles.includes(ground) && !obstacles.includes(object);
+}
+
+// Nhấp lên bãi có sẵn = chọn + bắt đầu kéo; nhấp chỗ trống = đặt ngay bãi mới với loại quái đang chọn.
+function monsterPointerDown(x, y) {
+  const hit = packAt(x, y);
+  if (hit) {
+    selectMonsterPack(hit.packId);
+    editor.dragPackId = hit.packId;
+    editor.packMoved = false;
+    return;
+  }
+  $("monster-center-x").value = x;
+  $("monster-center-y").value = y;
+  const templateId = $("monster-template").value;
+  if (!templateId || templateId === "__LOAD_MORE__") {
+    setStatus("Chọn loại quái trước, rồi nhấp lên bản đồ để đặt bãi.", "error");
+    requestDraw();
+    return;
+  }
+  editor.selectedMonsterPackId = null;
+  $("monster-pack-id").value = "";
+  try { saveMonsterPack(); } catch (error) { setStatus(error.message, "error"); window.showToast?.(error.message, "error"); }
+}
+
+function monsterDragTo(x, y) {
+  const pack = editor.monsterSpawns.find((item) => item.packId === editor.dragPackId);
+  if (!pack || (pack.centerX === x && pack.centerY === y) || !isPackTile(x, y)) return;
+  pack.centerX = x;
+  pack.centerY = y;
+  $("monster-center-x").value = x;
+  $("monster-center-y").value = y;
+  editor.dirty = true;
+  editor.packMoved = true;
+  requestDraw();
+}
+
+function endMonsterDrag() {
+  if (!editor.dragPackId) return;
+  if (editor.packMoved) {
+    renderMonsterPackList();
+    setStatus(`Đã dời bãi ${editor.dragPackId}. Bấm "Lưu map" để ghi vào MySQL.`, "ok");
+  }
+  editor.dragPackId = null;
+  editor.packMoved = false;
 }
 
 async function refreshMonsterCatalog() {
@@ -1653,6 +1729,7 @@ $("monster-template")?.addEventListener("change", (e) => {
     fetchMonstersPaged({ page: monsterPagingState.page + 1, append: true });
     return;
   }
+  if (!editor.selectedMonsterPackId) applyPackPreset(e.target.value);
   updateMonsterTemplateMeta();
 });
 
@@ -1716,8 +1793,9 @@ canvas.addEventListener("pointerdown", (event) => {
     touchTap = { id: event.pointerId, x: event.clientX, y: event.clientY };
     return;
   }
-  editor.painting = true;
   const tile = pointerTile(event);
+  if (editor.layer === "monster") { monsterPointerDown(tile.x, tile.y); return; }
+  editor.painting = true;
   paintAt(tile.x, tile.y);
 });
 let lastCursorTileX = -1, lastCursorTileY = -1;
@@ -1730,10 +1808,12 @@ canvas.addEventListener("pointermove", (event) => {
     lastCursorTileY = tile.y;
     $("cursor-info").textContent = `x: ${tile.x} · y: ${tile.y}`;
   }
+  if (editor.dragPackId) { monsterDragTo(tile.x, tile.y); return; }
   if (editor.painting && tile.x >= 0 && tile.y >= 0 && tile.x < editor.width && tile.y < editor.height) paintAt(tile.x, tile.y);
 });
 function stopPainting(event) {
   if (!event.isPrimary) return;
+  endMonsterDrag();
   editor.painting = false;
   touchTap = null;
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Vạn Cổ Đế Tôn</title>
-    <link rel="stylesheet" href="./css/style.css?v=5" />
+    <link rel="stylesheet" href="./css/style.css?v=8" />
     <link rel="stylesheet" href="./css/game-hub.css?v=19" />
   </head>
   <body>
@@ -130,16 +130,14 @@
           </div>
         </div>
         <div class="field-group">
-          <details>
-            <summary class="sec-title">✦ NGHỀ NGHIỆP · XEM TRƯỚC</summary>
-            <p>Tính năng chọn nghề sẽ mở khi máy chủ hỗ trợ lưu nghề.</p>
-            <ul>
-              <li><strong>Cận chiến:</strong> Đao, kiếm, thương · áp sát, quét vòng, đâm xuyên.</li>
-              <li><strong>Cung thủ:</strong> Cung, nỏ · bắn liên tiếp, bắn xuyên, lùi bắn.</li>
-              <li><strong>Pháp sư:</strong> Gậy, trượng, sách · tụ khí, nổ vùng, kết giới.</li>
-            </ul>
-            <p>Kỹ năng khởi đầu: Ngũ Hành Kiếm / Khí. Linh căn quyết định hệ sát thương.</p>
-          </details>
+          <div class="sec-title">✦ NGHỀ NGHIỆP</div>
+          <div class="profession-picker" role="group" aria-label="Chọn nghề">
+            <button class="sbtn" type="button" data-profession="MELEE" aria-pressed="false" onclick="selectProfession('MELEE')">⚔ CẬN CHIẾN</button>
+            <button class="sbtn" type="button" data-profession="ARCHER" aria-pressed="false" onclick="selectProfession('ARCHER')">🏹 CUNG THỦ</button>
+            <button class="sbtn" type="button" data-profession="MAGE" aria-pressed="false" onclick="selectProfession('MAGE')">🪄 PHÁP SƯ</button>
+          </div>
+          <button class="sbtn profession-random" type="button" onclick="randomProfession()">🎲 NGẪU NHIÊN NGHỀ</button>
+          <p id="profession-hint" class="profession-hint" aria-live="polite">Đã chọn sẵn một nghề. Không thể đổi sau khi tạo nhân vật.</p>
         </div>
         <div class="field-group">
           <div class="sec-title">✦ LINH CĂN</div>
@@ -312,7 +310,7 @@
             <span id="ui-name">—</span>
             <span id="ui-realm" class="hud-realm">Luyện Thể</span>
           </div>
-          <div class="hud-meta"><span id="ui-root">Chưa định linh căn</span><span>OVR <b id="ui-ovr">0</b></span></div>
+          <div class="hud-meta"><span id="ui-role">Chưa có nghề</span><span id="ui-root">Chưa định linh căn</span><span>OVR <b id="ui-ovr">0</b></span></div>
           <div class="hud-bar-wrap">
             <div class="hud-bar-bg"><div class="hud-bar-fill bar-hp" id="b-hp" style="width:100%"></div></div>
             <div class="hud-bar-text" id="ui-hp">0/0</div>
@@ -363,6 +361,7 @@
           <button class="kpah-btn" type="button" id="btn-hud-settings" aria-label="Mở cài đặt nhanh" aria-haspopup="true" aria-expanded="false" aria-controls="hud-settings" title="Cài đặt nhanh: nhặt đồ, hiệu ứng, âm thanh" onclick="UI.toggleHudSettings()"><span class="hud-settings-icon" aria-hidden="true"></span><span class="hub-btn-label">Cài đặt</span></button>
         <div id="hud-settings" class="hud-settings" role="group" aria-label="Cài đặt nhanh" hidden>
           <button class="hud-setting-btn auto-loot-toggle active" type="button" id="btn-auto-loot" aria-pressed="true" aria-label="Tự nhặt vật phẩm gần: đang bật" title="Bật hoặc tắt tự nhặt vật phẩm gần" onclick="Net.toggleAutoLoot()"><span class="pixel-icon icon-bag" aria-hidden="true"></span><span id="auto-loot-state">Nhặt: BẬT</span></button>
+          <button class="hud-setting-btn auto-loot-toggle auto-heal-toggle active" type="button" id="btn-auto-heal" aria-pressed="true" aria-label="Tự hồi máu khi HP dưới 50%: đang bật" title="Tắt tự dùng thuốc hồi HP" onclick="Inventory.toggleAutoHeal()"><span class="pixel-icon icon-potion-hp" aria-hidden="true"></span><span id="auto-heal-state">Máu: BẬT</span></button>
           <button class="hud-setting-btn persistent-effects-toggle active" type="button" id="btn-buff-effects" aria-pressed="true" aria-label="Hiệu ứng khi tung chiêu quanh nhân vật: đang hiện" title="Ẩn hiệu ứng khi tung chiêu quanh nhân vật" onclick="UI.toggleBuffEffects()"><span class="buff-effects-icon" aria-hidden="true">FX</span><span id="buff-effects-state">FX: HIỆN</span></button>
           <button class="hud-setting-btn sound-toggle active" type="button" id="btn-sound-bar" aria-pressed="true" aria-label="Âm thanh game: đang bật" title="Bật hoặc tắt âm thanh game" onclick="UI.toggleSound()"><span id="sound-bar-icon" aria-hidden="true">🔊</span><span id="sound-bar-state">Âm: BẬT</span></button>
         </div>
@@ -393,7 +392,7 @@
             <div class="kpah-col-left">
               <div class="character-identity">
                 <div class="character-portrait sprite-portrait"><img id="ui-profile-avatar" class="sprite-atlas" src="./assets/characters/cultivator-male.png" alt="Nhân vật nam" /></div>
-                <div class="character-identity-copy"><strong id="ui-profile-name">Tu sĩ</strong><span id="ui-profile-root">Chưa định linh căn</span><span id="ui-profile-realm">Luyện Thể</span></div>
+                <div class="character-identity-copy"><strong id="ui-profile-name">Tu sĩ</strong><span id="ui-profile-role">Chưa có nghề</span><span id="ui-profile-root">Chưa định linh căn</span><span id="ui-profile-realm">Luyện Thể</span></div>
                 <div class="profile-ovr"><small>OVR</small><b id="ui-profile-ovr">0</b></div>
               </div>
               <div class="phead">THUỘC TÍNH</div>
@@ -436,7 +435,18 @@
               <div class="phead" id="inv-head">TÚI ĐỒ (0/40)</div>
               <div class="inventory-toolbar">
                 <span class="inventory-hint">Chọn vật phẩm để xem thao tác</span>
+                <button class="sbtn" id="inv-sort-btn" type="button" onclick="Inventory.sort()" title="Xếp trang bị, đan dược, linh thạch, ngọc, nguyên liệu theo nhóm và phẩm chất">⇅ Sắp xếp</button>
+                <button class="sbtn ssell" id="inv-quicksell-btn" type="button" onclick="Shop.toggleQuickSell()" title="Mở khung bán: kéo thả vật phẩm vào rồi bán cả khung">💰 Bán nhanh</button>
                 <button class="sbtn" id="inv-use-btn" onclick="UI.useSelectedItem()" disabled>Dùng</button>
+              </div>
+              <div id="quick-sell-panel" class="quick-sell-panel" hidden>
+                <div class="quick-sell-head"><strong>KHUNG BÁN NHANH</strong><span id="quick-sell-total" aria-live="polite"></span></div>
+                <div id="quick-sell-grid" class="quick-sell-grid"></div>
+                <div class="quick-sell-actions">
+                  <button class="sbtn" type="button" onclick="Shop.addJunkToTray()" title="Thêm trang bị phẩm Thường, chưa cường hóa">+ Đồ thường</button>
+                  <button class="sbtn" type="button" onclick="Shop.toggleQuickSell(false)">Đóng</button>
+                  <button class="sbtn ssell" id="quick-sell-confirm" type="button" onclick="Shop.sellTray()" disabled>Bán</button>
+                </div>
               </div>
               <div id="inv-grid"></div>
               <div id="inv-selection" class="inv-selection" aria-live="polite">Chưa chọn vật phẩm</div>
@@ -732,6 +742,6 @@
         <button type="button" onclick="window.location.reload()">Tải lại game</button>
       </section>
     </div>
-    <script src="./js/bootstrap.js?v=53"></script>
+    <script src="./js/bootstrap.js?v=60"></script>
   </body>
 </html>

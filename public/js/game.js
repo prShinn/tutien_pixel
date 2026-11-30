@@ -63,17 +63,26 @@ function update(dt) {
         // Client chỉ điều hướng; server vẫn quyết định phạm vi, hit và sát thương.
         if (p.combatMove && (!S.target || S.target.dead)) p.combatMove = false;
         if (S.autoFight && (!S.target || S.target.dead)) {
+          // Auto chỉ săn trong bãi đã chốt lúc bật; bãi biến mất (đổi map) thì chốt lại bãi gần nhất.
+          if (!S.autoPack || !S.monsters.some((m) => m && autoPackKey(m) === S.autoPack.key)) S.autoPack = pickNearestAutoPack(p);
           let nearest = null;
           let nearestDistance = Infinity;
           for (const m of S.monsters) {
-            if (!m || m.dead) continue;
+            if (!m || m.dead || !S.autoPack || autoPackKey(m) !== S.autoPack.key) continue;
             const d = dist(m.px, m.py, p.px, p.py);
-            if (d < nearestDistance && d <= 384) {
+            if (d < nearestDistance) {
               nearest = m;
               nearestDistance = d;
             }
           }
           S.target = nearest;
+          // Cả bãi đang chờ hồi sinh: về tâm bãi đứng chờ, không lang thang sang bãi khác.
+          if (!nearest && S.autoPack && !p.movePath?.length && !p.targetMovePos
+              && Date.now() >= (S.autoPack.nextReturnAt || 0)
+              && Math.hypot(S.autoPack.x - p.x, S.autoPack.y - p.y) > 2) {
+            S.autoPack.nextReturnAt = Date.now() + 1000; // tránh tìm đường mỗi frame khi không có lối về
+            World.planPlayerMove(p, S.autoPack.x, S.autoPack.y);
+          }
         }
 
         if (S.target?.dead || !S.target) p._spaceApproachTargetId = null;
@@ -182,6 +191,7 @@ function update(dt) {
       MovementFeedback.apply(p, CFG.TS);
       World.processPendingNpcInteraction?.();
       Net.tickAutoLoot(dt);
+      Inventory.tickAutoHeal(dt);
 
       let combatActionThisTick = false;
       if ((Input.keys["Space"] || p._spaceApproachTargetId) && S.atkCd <= 0) {
@@ -219,7 +229,7 @@ function update(dt) {
         if (best && !combatActionThisTick) {
           S.target = best;
           const castSkill = SkillSystem.tryAutoSkill?.(best) || false;
-          if (!castSkill && S.atkCd <= 0) Combat.attack(best);
+          if (!castSkill && S.atkCd <= 0 && Date.now() >= (S.atkReadyAt || 0)) Combat.attack(best);
         }
       }
       // p.px/p.py luôn được đồng bộ từ p.x/p.y ở ngay phía trên; gọi trực tiếp
@@ -295,7 +305,31 @@ function selectGender(g) {
 
 window.selectGender = selectGender;
 
+function selectProfession(code) {
+  const profession = professionOf(code);
+  if (!profession) return;
+  S.creation.profession = code;
+  document.querySelectorAll("[data-profession]").forEach((button) => {
+    const active = button.dataset.profession === code;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  const hint = document.getElementById("profession-hint");
+  if (hint) {
+    hint.textContent = profession.hint;
+    hint.style.color = profession.color;
+  }
+}
+window.selectProfession = selectProfession;
+
+function randomProfession() {
+  const others = Object.keys(PROFESSIONS).filter((code) => code !== S.creation.profession);
+  selectProfession(others[Math.floor(Math.random() * others.length)]);
+}
+window.randomProfession = randomProfession;
+
 function randomizeDemoCreation() {
+  randomProfession();
   selectGender(Math.random() < 0.5 ? "MALE" : "FEMALE");
   const roots = Array.isArray(CFG.ROOTS) ? CFG.ROOTS : [];
   if (roots.length) selectRoot(roots[Math.floor(Math.random() * roots.length)].id);
@@ -361,6 +395,10 @@ async function createCharacter() {
     alert("Hãy nhập pháp danh!");
     return;
   }
+  if (!professionOf(S.creation.profession)) {
+    alert("Vui lòng chọn một nghề trước khi tạo nhân vật.");
+    return;
+  }
   if (!S.creation.root) {
     alert("Vui lòng chọn một linh căn trước khi tạo nhân vật.");
     return;
@@ -386,6 +424,7 @@ async function createCharacter() {
         name,
         gender: S.creation.gender,
         linhCan: S.creation.root.id,
+        profession: S.creation.profession,
         stats: { str, agi, vit, ene },
       });
       const player = response?.player || response;
@@ -443,6 +482,7 @@ function enterGame(map, x, y) {
   UI.update();
   Net.initializeAutoLoot();
   UI.initializeBuffEffectsToggle();
+  UI.updateAutoHealToggle?.(Inventory.autoHealEnabled());
   UI.initializeHudLayout();
   if (typeof Sound !== "undefined") {
     UI.updateSoundToggle(!Sound.isSfxMuted());
@@ -469,8 +509,33 @@ function enterGame(map, x, y) {
   });
 }
 
+// Bãi quái = packId do BE gán (quái lẻ không có pack thì tự thành một bãi).
+function autoPackKey(m) {
+  return m.packId || `solo_${m.id}`;
+}
+
+// Chọn bãi có tâm gần người chơi nhất (tọa độ ô); ưu tiên bãi còn quái sống.
+function pickNearestAutoPack(p) {
+  if (!p) return null;
+  let best = null;
+  let bestScore = Infinity;
+  for (const m of S.monsters || []) {
+    if (!m) continue;
+    const x = Number(m.packCenterX ?? m.spawnX);
+    const y = Number(m.packCenterY ?? m.spawnY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const score = Math.hypot(x - p.x, y - p.y) + (m.dead ? 1e6 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      best = { key: autoPackKey(m), x, y };
+    }
+  }
+  return best;
+}
+
 function toggleAuto() {
   S.autoFight = !S.autoFight;
+  S.autoPack = S.autoFight ? pickNearestAutoPack(S.player) : null;
   document
     .getElementById("btn-auto")
     .classList.toggle("active", S.autoFight);
@@ -540,6 +605,9 @@ function bindGenderButtons() {
   male?.addEventListener("click", (event) => { event.preventDefault(); selectGender("MALE"); });
   female?.addEventListener("click", (event) => { event.preventDefault(); selectGender("FEMALE"); });
   selectGender(S.creation.gender);
+  // Luôn có sẵn một nghề; người chơi đổi hoặc bấm ngẫu nhiên trước khi tạo.
+  if (S.creation.profession) selectProfession(S.creation.profession);
+  else randomProfession();
 }
 
 // ── Helper: Render dynamic root buttons từ API data ──

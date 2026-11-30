@@ -1145,9 +1145,69 @@ const Render = {
     return { col: 1, row: 3 };
   },
 
+  // Icon đồ rơi: ảnh item catalog là thẻ vuông có khung + nền tối, không có alpha.
+  // Cắt khung, xóa nền bằng flood-fill từ mép rồi thu về đúng cỡ hiển thị; mỗi ảnh/cỡ chỉ xử lý một lần (cache).
+  _groundIconCache: new Map(),
+  groundIcon(url, sizePx) {
+    const key = `${url}|${sizePx}`;
+    const entry = this._groundIconCache.get(key);
+    if (entry) return entry.canvas || null;
+    const pending = { canvas: null };
+    this._groundIconCache.set(key, pending);
+    const img = new Image();
+    img.onload = () => { try { pending.canvas = this._buildGroundIcon(img, sizePx); } catch { /* giữ icon atlas dự phòng */ } };
+    img.src = url;
+    return null;
+  },
+
+  _buildGroundIcon(img, sizePx) {
+    const W = 64;
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const inset = Math.round(Math.min(iw, ih) * 0.035); // bỏ viền khung vàng của thẻ
+    const work = document.createElement("canvas");
+    work.width = W; work.height = W;
+    const g = work.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, inset, inset, iw - inset * 2, ih - inset * 2, 0, 0, W, W);
+    const image = g.getImageData(0, 0, W, W);
+    const d = image.data;
+    let r = 0, gr = 0, b = 0, n = 0;
+    for (let i = 0; i < W; i++) {
+      for (const p of [i, (W - 1) * W + i, i * W, i * W + W - 1]) { r += d[p * 4]; gr += d[p * 4 + 1]; b += d[p * 4 + 2]; n++; }
+    }
+    r /= n; gr /= n; b /= n;
+    const isBg = (k) => Math.abs(d[k] - r) + Math.abs(d[k + 1] - gr) + Math.abs(d[k + 2] - b) < 40;
+    const seen = new Uint8Array(W * W);
+    const stack = [];
+    for (let i = 0; i < W; i++) stack.push(i, 0, i, W - 1, 0, i, W - 1, i);
+    while (stack.length) {
+      const y = stack.pop(), x = stack.pop();
+      if (x < 0 || y < 0 || x >= W || y >= W) continue;
+      const p = y * W + x;
+      if (seen[p]) continue;
+      seen[p] = 1;
+      if (!isBg(p * 4)) continue;
+      d[p * 4 + 3] = 0;
+      stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+    }
+    g.putImageData(image, 0, 0);
+    const out = document.createElement("canvas");
+    out.width = sizePx; out.height = sizePx;
+    const o = out.getContext("2d");
+    o.imageSmoothingEnabled = true;
+    o.imageSmoothingQuality = "high";
+    o.drawImage(work, 0, 0, sizePx, sizePx);
+    return out;
+  },
+
   groundLoot(drop, cx, cy) {
-    const sx = Number(drop.x || 0) * CFG.TS + CFG.TS / 2 - cx;
-    const sy = Number(drop.y || 0) * CFG.TS + CFG.TS / 2 - cy;
+    // Rải nhẹ các món rơi cùng ô theo id (ổn định giữa các frame) để không chồng lên nhau.
+    let h = 0;
+    for (const ch of String(drop.id ?? "")) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    const jx = ((h & 7) - 3.5) * 1.1, jy = (((h >> 3) & 7) - 3.5) * 0.8;
+    const sx = Number(drop.x || 0) * CFG.TS + CFG.TS / 2 - cx + jx;
+    const sy = Number(drop.y || 0) * CFG.TS + CFG.TS / 2 - cy + jy;
     const ds = this.displayScale();
     if (sx < -24 || sy < -24 || sx > cW / ds + 24 || sy > cH / ds + 24) return;
     const rawItem = drop.item || drop.itemData || {
@@ -1163,23 +1223,23 @@ const Render = {
     const item = drop.kind !== "xu" && typeof GameData?.itemWithCurrentDetails === "function"
       ? GameData.itemWithCurrentDetails(rawItem)
       : rawItem;
-    const pulse = 0.7 + Math.sin(S.animT * 0.006 + sx) * 0.2;
+    const ICON = 9; // đơn vị thế giới (~27px ở scale 3): nhỏ hơn đầu nhân vật
+    const bob = Math.sin(S.animT * 0.004 + sx) * 0.6;
     ctx.save();
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = drop.kind === "xu" ? "#f4d982" : "#8fe7d7";
-    ctx.strokeStyle = "rgba(5,12,18,.85)";
-    ctx.lineWidth = 2;
+    // Bóng đổ mềm thay cho chấm tròn màu cũ.
+    ctx.fillStyle = "rgba(0,0,0,.32)";
     ctx.beginPath();
-    ctx.arc(sx, sy, 5, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
+    ctx.ellipse(sx, sy + 3.5, 3.6, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
     const itemImg = item.img || drop.img;
     let drawn = false;
     if (itemImg && typeof itemImg === "string") {
-      drawn = this.drawSprite(itemImg, sx, sy - 1, 15, 15);
+      const icon = this.groundIcon(itemImg, Math.max(8, Math.round(ICON * ds)));
+      if (icon) { ctx.drawImage(icon, sx - ICON / 2, sy - ICON / 2 - 1 + bob, ICON, ICON); drawn = true; }
     }
     if (!drawn) {
       const frame = drop.kind === "xu" ? { col: 0, row: 3 } : this.itemAtlasCell(item);
-      if (!this.drawSprite(ITEM_ATLAS_URL, sx, sy - 1, 15, 15, { ...frame, cols: 4, rows: 4 })) {
+      if (!this.drawSprite(ITEM_ATLAS_URL, sx, sy - 1 + bob, ICON, ICON, { ...frame, cols: 4, rows: 4 })) {
         ctx.fillStyle = "#071018";
         ctx.font = "bold 7px sans-serif";
         ctx.textAlign = "center";
@@ -1187,7 +1247,7 @@ const Render = {
       }
     }
     if (drop.kind !== "xu" && typeof ItemFX !== "undefined") {
-      ItemFX.drawSparkleOverlayCanvas(ctx, sx - 8, sy - 9, 16, item, Number(S.animT) || Date.now());
+      ItemFX.drawSparkleOverlayCanvas(ctx, sx - 5.5, sy - 6.5 + bob, 11, item, Number(S.animT) || Date.now());
     }
     const rawLabel = drop.kind === "xu"
       ? `${Math.max(0, Number(drop.xu || drop.amount || 0))} xu`
@@ -1200,17 +1260,36 @@ const Render = {
     const rarityColors = { common: "#d9d5c9", uncommon: "#8edc9a", rare: "#77c9ff", epic: "#d39cff", legendary: "#ffd46e" };
     const fxColor = typeof ItemFX !== "undefined" ? ItemFX.RARITY_META?.[rarityUpper]?.color : null;
     const labelColor = drop.kind === "xu" ? "#f4d982" : (fxColor || rarityColors[rarityLower] || "#d8eee6");
-    ctx.font = "bold 6px monospace";
+    // Chống rối mắt khi rơi cả đống: chỉ ghi tên đồ đáng chú ý (trang bị, phẩm chất cao, xu);
+    // đồ thường giữ phím Alt để xem tên (giống MU). Số lượng vẫn hiện cạnh icon.
+    const isEquipment = String(item.type || item.loai || drop.type || "").toUpperCase() === "EQUIPMENT";
+    const notable = drop.kind === "xu" || isEquipment || (rarityUpper && !["NORMAL", "COMMON"].includes(rarityUpper));
+    const showNames = Boolean(typeof Input !== "undefined" && (Input.keys?.AltLeft || Input.keys?.AltRight));
+    if (!notable && !showNames) {
+      if (count > 1) {
+        ctx.font = "bold 4px monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.strokeStyle = "rgba(0,0,0,.9)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeText(`x${count}`, sx + 2.5, sy + 3.5);
+        ctx.fillStyle = "#f2efe2";
+        ctx.fillText(`x${count}`, sx + 2.5, sy + 3.5);
+      }
+      ctx.restore();
+      return;
+    }
+    ctx.font = "bold 5px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const labelWidth = Math.ceil(ctx.measureText(label).width) + 4;
-    ctx.fillStyle = "rgba(8,12,15,.84)";
-    ctx.fillRect(Math.round(sx - labelWidth / 2), Math.round(sy + 8), labelWidth, 8);
+    ctx.fillStyle = "rgba(8,12,15,.6)";
+    ctx.fillRect(Math.round(sx - labelWidth / 2), Math.round(sy + 5), labelWidth, 6.5);
     ctx.strokeStyle = "rgba(0,0,0,.9)";
     ctx.lineWidth = 2;
-    ctx.strokeText(label, sx, sy + 12);
+    ctx.strokeText(label, sx, sy + 8.4);
     ctx.fillStyle = labelColor;
-    ctx.fillText(label, sx, sy + 12);
+    ctx.fillText(label, sx, sy + 8.4);
     ctx.restore();
   },
 

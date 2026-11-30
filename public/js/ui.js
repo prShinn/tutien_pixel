@@ -416,9 +416,9 @@ const UI = {
       st.style.color = Linh_CAN[p.linhCan]?.color || "#aaa";
     }
 
-    const role = Combat.getRole();
-    const roleEl = document.getElementById("ui-role");
-    if (roleEl) {
+    const role = professionOf(p.profession) || { name: "Chưa có nghề", color: "#aaaaaa" };
+    for (const roleEl of [document.getElementById("ui-role"), document.getElementById("ui-profile-role")]) {
+      if (!roleEl) continue;
       roleEl.textContent = role.name;
       roleEl.style.color = role.color;
       roleEl.style.textShadow = `0 0 8px ${role.color}88`;
@@ -760,11 +760,13 @@ const UI = {
         el.onmouseenter = (e) => this.showTip(it, e);
         el.onmousemove = (e) => this.moveTip(e);
         el.onmouseleave = () => this.hideTip();
+        if (typeof Shop !== "undefined" && Shop.trayOpen) Shop.bindTraySource(el, i);
       } else {
         el.textContent = "";
       }
       grid.appendChild(el);
     }
+    if (typeof Shop !== "undefined") Shop.renderTray();
     const selected = GameData.itemWithCurrentDetails(S.inventory[this.selectedInventoryIndex]);
     const detail = document.getElementById("inv-detail");
     if (detail) {
@@ -836,6 +838,18 @@ const UI = {
     button.title = isEnabled ? "Tắt tự nhặt vật phẩm gần" : "Bật tự nhặt vật phẩm gần";
     button.classList.toggle("active", isEnabled);
     if (state) state.textContent = isEnabled ? "Nhặt: BẬT" : "Nhặt: TẮT";
+  },
+
+  updateAutoHealToggle(enabled) {
+    const button = document.getElementById("btn-auto-heal");
+    const state = document.getElementById("auto-heal-state");
+    if (!button) return;
+    const isEnabled = Boolean(enabled);
+    button.setAttribute("aria-pressed", String(isEnabled));
+    button.setAttribute("aria-label", `Tự hồi máu khi HP dưới 50%: đang ${isEnabled ? "bật" : "tắt"}`);
+    button.title = isEnabled ? "Tắt tự dùng thuốc hồi HP" : "Bật tự dùng thuốc hồi HP khi HP dưới 50%";
+    button.classList.toggle("active", isEnabled);
+    if (state) state.textContent = isEnabled ? "Máu: BẬT" : "Máu: TẮT";
   },
 
   initializeBuffEffectsToggle() {

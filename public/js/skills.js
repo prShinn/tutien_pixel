@@ -56,6 +56,7 @@ function mapBESkillToFE(sk) {
     damageType,                         // "PHYS" | "MAGIC"
     satThuong: sk.satThuong ?? 1,       // hệ số catalog; server nhân thêm skillMultiplier để tạo burst
     mpCost: sk.mpTieuHao ?? sk.mpCost ?? 0,
+    mpPct: Number(sk.mpPct) || 0,
     cd: cdTicks,                        // ticks
     range: sk.range ?? sk.tamDanh ?? 5,
     aoe: (sk.dienRong ?? sk.aoeR ?? 0) > 0 || sk.aoe || false,
@@ -85,6 +86,7 @@ function mapFESkillToBE(sk) {
     type: sk.damageType || "PHYS",      // BE field
     satThuong: sk.satThuong || 1,
     mpTieuHao: sk.mpCost,
+    mpPct: sk.mpPct || 0,
     hoiChieu: Math.round((sk.cd || 600) / 60),  // ticks → giây
     dienRong: sk.aoeR || 0,
     thoiGianBuff: Math.round((sk.effectDur || 0) / 60),
@@ -131,6 +133,7 @@ const SkillSystem = {
     if (previous && Number(previous.cdLeft || 0) > 0 && !Number(raw.cdLeft || 0)) {
       mapped.cdLeft = Number(previous.cdLeft);
     }
+    if (previous && Number(previous.readyAt || 0) > Date.now()) mapped.readyAt = Number(previous.readyAt);
     return mapped;
   },
 
@@ -206,8 +209,11 @@ const SkillSystem = {
     return !learned || learned.has(code) ? candidate : null;
   },
 
+  // Khớp BE balance.skillMpCost: MP cố định + mpPct × maxMP hiện tại.
   mpCost(skill) {
-    return Math.max(0, Number(skill?.mpCost ?? skill?.mpTieuHao ?? 0) || 0);
+    const flat = Math.max(0, Number(skill?.mpCost ?? skill?.mpTieuHao ?? 0) || 0);
+    const pct = Math.min(0.5, Math.max(0, Number(skill?.mpPct) || 0));
+    return Math.floor(flat + pct * Math.max(0, Number(S.player?.maxMp) || 0));
   },
 
   isOffensive(skill) {
@@ -228,13 +234,14 @@ const SkillSystem = {
         if (!weaponKind || !skill.weaponKinds.includes(weaponKind)) continue;
       }
       if (Number(skill.cdLeft || 0) > 0 || Number(player.mp || 0) < this.mpCost(skill)) continue;
+      if (now < Number(skill.readyAt || 0)) continue; // giờ thật từ server: tránh gửi sớm bị BE từ chối
 
       const effect = String(skill.effect || "");
       let shouldCast = false;
       if (this.isOffensive(skill)) {
-        const range = Math.max(1, Number(skill.range || 5)) * CFG.SKILL_RANGE_SCALE;
+        const range = Combat.skillRange(skill, player);
         shouldCast = dist(target.px, target.py, player.px, player.py) <= range
-          && (!skill.requiresLineOfSight || Combat.hasClearShot(player, target));
+          && (!Combat.skillNeedsSight(skill, player) || Combat.hasClearShot(player, target));
       } else if (effect === "heal") {
         shouldCast = Number(player.hp || 0) < Number(player.maxHp || 1) * 0.55;
       } else if (effect === "restore_mp") {
@@ -514,7 +521,7 @@ const SkillSystem = {
         : "";
       const details = passive
         ? "Bị động cộng dồn trực tiếp"
-        : `${damage > 0 ? `Dame ×${damage}` : "Hỗ trợ"} · MP ${skill.mpTieuHao ?? skill.mpCost ?? 0}${weaponRequirement} · CD ${skill.hoiChieu ?? Math.round((skill.cd || 0) / 60)}s`;
+        : `${damage > 0 ? `Dame ×${damage}` : "Hỗ trợ"} · MP ${this.mpCost(skill)}${weaponRequirement} · CD ${skill.hoiChieu ?? Math.round((skill.cd || 0) / 60)}s`;
       const row = document.createElement("div");
       row.className = `skill-book-row${assignedIndex >= 0 ? " is-equipped" : ""}${realmBlocked ? " is-locked" : ""}`;
       const info = document.createElement("div");
@@ -638,17 +645,17 @@ const SkillSystem = {
       return;
     }
 
-    const maxRange = (skill.range || 5) * CFG.SKILL_RANGE_SCALE;
+    const maxRange = Combat.skillRange(skill, p);
     const canTarget = (monster) => monster && !monster.dead
       && dist(monster.px, monster.py, p.px, p.py) <= maxRange
-      && (!skill.requiresLineOfSight || Combat.hasClearShot(p, monster));
+      && (!Combat.skillNeedsSight(skill, p) || Combat.hasClearShot(p, monster));
     const target = canTarget(S.target)
       ? S.target
       : S.monsters.filter(canTarget)
           .sort((a, b) => dist(a.px, a.py, p.px, p.py) - dist(b.px, b.py, p.px, p.py))[0];
     if (!target) {
       this.playDeniedFeedback(slotIdx);
-      return UI.log(skill.requiresLineOfSight
+      return UI.log(Combat.skillNeedsSight(skill, p)
         ? "Không có mục tiêu trong tầm với đường bắn thông thoáng."
         : "Không có mục tiêu trong tầm.", "system");
     }
@@ -868,7 +875,7 @@ const SkillSystem = {
       slotEl.removeAttribute("title");
       const skillPassive = sk && String(sk.category || "ACTIVE").toUpperCase() === "PASSIVE";
       slotEl.setAttribute("aria-label", sk
-        ? `Kỹ năng ${i + 1}${i === 0 ? " (tự gán theo vũ khí)" : ""}: ${sk.name}, ${skillPassive ? "bị động" : `${sk.mpCost || 0} MP, hồi chiêu ${this.skillCooldownSeconds(sk)} giây`}`
+        ? `Kỹ năng ${i + 1}${i === 0 ? " (tự gán theo vũ khí)" : ""}: ${sk.name}, ${skillPassive ? "bị động" : `${this.mpCost(sk)} MP, hồi chiêu ${this.skillCooldownSeconds(sk)} giây`}`
         : `Ô kỹ năng ${i + 1}, chưa gắn`);
       const ensure = (selector, tag, className) => {
         let el = slotEl.querySelector(selector);
@@ -908,7 +915,7 @@ const SkillSystem = {
         nameEl.textContent = sk.name;
 
         // MP cost
-        mpEl.textContent = sk.mpCost + ' mp';
+        mpEl.textContent = this.mpCost(sk) + ' mp';
 
         // Type badge: tạo hoặc cập nhật
         let typeEl = slotEl.querySelector('.sk-type');
@@ -958,9 +965,13 @@ const SkillSystem = {
 
   estimateSkillDamage(skill, magic) {
     try {
-      const baseAtk = magic ? Combat.mAtk() : Combat.pAtk();
+      const profession = professionOf(S.player?.profession);
+      const useMagicAtk = profession ? profession.attack === 'mAtk' : magic;
+      const baseAtk = useMagicAtk ? Combat.mAtk() : Combat.pAtk();
       const stat = String(skill.scalingStat || (magic ? 'ene' : 'str')).toLowerCase();
-      const statVal = Number(S.player?.stats?.[stat] || 0);
+      const statVal = profession
+        ? weightedStat(S.player?.stats, profession.scaling)
+        : Number(S.player?.stats?.[stat] || 0);
       const estimate = Math.floor(baseAtk * (skill.satThuong ?? 1) * GAME_BALANCE.damage.skillMultiplier + statVal * GAME_BALANCE.damage.skillStatScale);
       return Number.isFinite(estimate) ? estimate : null;
     } catch {
@@ -983,7 +994,7 @@ const SkillSystem = {
         const estimate = this.estimateSkillDamage(skill, magic);
         rows.push(['Sát thương', estimate === null ? `×${damage}` : `×${damage} · ước tính ~${estimate}`]);
       }
-      rows.push(['Linh lực', `${skill.mpCost ?? skill.mpTieuHao ?? 0} MP`]);
+      rows.push(['Linh lực', `${this.mpCost(skill)} MP`]);
       rows.push(['Hồi chiêu', `${this.skillCooldownSeconds(skill)}s`]);
       const aoeRadius = Number(skill.aoeR ?? skill.dienRong ?? 0);
       const rangeScale = Number(CFG?.SKILL_RANGE_SCALE) || 1;
