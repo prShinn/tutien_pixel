@@ -2990,3 +2990,20 @@ body {
 .quick-sell-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .quick-sell-actions .sbtn:disabled { opacity: .4; cursor: not-allowed; }
 #inv-grid .isl.in-sell-tray { opacity: .3; }
+
+/* Hộp thoại trong game (thay confirm/alert của trình duyệt) */
+.game-dialog { width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 0; color: #e8e2d0; background: #14122a; border: 2px solid var(--gold2); border-radius: 6px; box-shadow: 0 12px 40px rgba(0,0,0,.6); font-family: inherit; }
+.game-dialog[open] { display: flex; flex-direction: column; }
+.game-dialog::backdrop { background: rgba(3,5,12,.72); }
+.game-dialog.danger { border-color: #d7894e; }
+.game-dialog-title { margin: 0; padding: 10px 14px; font-size: 14px; color: var(--gold2); border-bottom: 1px solid rgba(232,200,112,.25); }
+.game-dialog-body { padding: 10px 14px; font-size: 12px; line-height: 1.5; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.game-dialog-body p { margin: 0; }
+.game-dialog-list { margin: 0; padding: 0; list-style: none; max-height: 180px; overflow-y: auto; border: 1px solid var(--border); background: #0a0918; }
+.game-dialog-list li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.game-dialog-list b { color: #f0c96b; white-space: nowrap; }
+.game-dialog-total { text-align: right; font-weight: 700; color: #f0c96b; }
+.game-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid rgba(232,200,112,.25); }
+.game-dialog-actions .sbtn { min-width: 88px; padding: 7px 12px; }
+.game-dialog-actions .sbtn:focus-visible { outline: 2px solid #88ded8; outline-offset: 2px; }
+.game-dialog-actions .game-dialog-accept { border-color: var(--gold2); color: var(--gold2); background: #2a2340; }

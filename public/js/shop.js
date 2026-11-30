@@ -206,9 +206,16 @@ const Shop = {
       }
       if (!items.length) return;
       if (items.length > 25) return UI.notify("Mỗi lần bán tối đa 25 dòng vật phẩm.", "warning");
-      if (!window.confirm(`Bán ${items.length} dòng vật phẩm? Thao tác không hoàn tác.`)) return;
       bulkBtn.disabled = true;
-      try { await Shop.sellMany(items); } finally { bulkBtn.disabled = false; }
+      try {
+        const accepted = await UI.askConfirm({
+          title: "Xác nhận bán",
+          message: `Bán ${items.length} dòng vật phẩm đã chọn? Thao tác không hoàn tác.`,
+          confirmText: "Bán",
+          danger: true,
+        });
+        if (accepted) await Shop.sellMany(items);
+      } finally { bulkBtn.disabled = false; }
     };
     if (!S.inventory.length) {
       const empty = document.createElement("div");
@@ -493,9 +500,21 @@ const Shop = {
     const rows = this.trayRows();
     if (!rows.length) return;
     const total = rows.reduce((sum, row) => sum + row.xu, 0);
-    const lines = rows.map((row) => `• ${row.item.name || row.item.id} x${row.quantity} (+${row.xu} xu)`);
-    const message = [`Bán ${rows.length} ô, nhận khoảng ${total.toLocaleString("vi-VN")} xu?`, "Không thể hoàn tác.", "", ...lines];
-    if (!window.confirm(message.join(String.fromCharCode(10)))) return;
+    this._quickSelling = true; // khóa ngay để không mở hai hộp thoại hoặc đổi khung khi đang chờ xác nhận
+    this.renderTray();
+    const accepted = await UI.askConfirm({
+      title: "Xác nhận bán",
+      message: `Bán ${rows.length} ô trong khung? Thao tác không hoàn tác.`,
+      rows: rows.map((row) => ({ label: `${row.item.name || row.item.id} x${row.quantity}`, value: `+${row.xu.toLocaleString("vi-VN")} xu` })),
+      total: `Nhận khoảng +${total.toLocaleString("vi-VN")} xu`,
+      confirmText: "Bán",
+      danger: true,
+    });
+    if (!accepted) {
+      this._quickSelling = false;
+      this.renderTray();
+      return;
+    }
     this._quickSelling = true;
     this.renderTray();
     try {

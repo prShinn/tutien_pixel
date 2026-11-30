@@ -392,19 +392,19 @@ function adj(s, d) {
 async function createCharacter() {
   const name = document.getElementById("inp-charname").value.trim();
   if (!name) {
-    alert("Hãy nhập pháp danh!");
+    UI.showAlert("Hãy nhập pháp danh!");
     return;
   }
   if (!professionOf(S.creation.profession)) {
-    alert("Vui lòng chọn một nghề trước khi tạo nhân vật.");
+    UI.showAlert("Vui lòng chọn một nghề trước khi tạo nhân vật.");
     return;
   }
   if (!S.creation.root) {
-    alert("Vui lòng chọn một linh căn trước khi tạo nhân vật.");
+    UI.showAlert("Vui lòng chọn một linh căn trước khi tạo nhân vật.");
     return;
   }
   if (S.creation.points.remaining !== 0) {
-    alert("Phân bổ đủ 10 điểm thuộc tính trước khi tiếp tục.");
+    UI.showAlert("Phân bổ đủ 10 điểm thuộc tính trước khi tiếp tục.");
     return;
   }
   const { str, agi, vit, ene } = S.creation.points;
@@ -412,7 +412,7 @@ async function createCharacter() {
   const defaultRealm = CFG.REALMS.find((realm) => Number(realm.stt) === 1)
     || await Net.get(`${API.PATHS.data.realms}/stt/1`);
   if (!defaultRealm?.code) {
-    alert("Không tải được cảnh giới khởi đầu từ máy chủ. Vui lòng thử lại sau.");
+    UI.showAlert("Không tải được cảnh giới khởi đầu từ máy chủ. Vui lòng thử lại sau.");
     return;
   }
 
@@ -438,13 +438,13 @@ async function createCharacter() {
             return;
           }
         }
-        alert(response?.error || "Máy chủ chưa tạo được nhân vật. Vui lòng thử lại.");
+        UI.showAlert(response?.error || "Máy chủ chưa tạo được nhân vật. Vui lòng thử lại.");
         return;
       }
       await Auth._startGameWithData(player);
       return;
     } catch (error) {
-      alert(error?.message || "Không thể kết nối máy chủ để tạo nhân vật.");
+      UI.showAlert(error?.message || "Không thể kết nối máy chủ để tạo nhân vật.");
       return;
     }
   }

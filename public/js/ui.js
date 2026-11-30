@@ -1073,6 +1073,65 @@ const UI = {
     return isCompact;
   },
 
+  // Hộp thoại trong game, thay cho confirm()/alert() của trình duyệt. Trả Promise<boolean>.
+  // <dialog> tự giữ focus, đóng bằng Esc và luôn nằm trên mọi bảng đang mở.
+  openDialog({ title = "Thông báo", message = "", rows = [], total = "", confirmText = "Đồng ý", cancelText = "", danger = false } = {}) {
+    if (document.querySelector("dialog.game-dialog[open]")) return Promise.resolve(false);
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const dialog = make("dialog", danger ? "game-dialog danger" : "game-dialog");
+    const heading = make("h3", "game-dialog-title", title);
+    heading.id = "game-dialog-title";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    const body = make("div", "game-dialog-body");
+    if (message) body.appendChild(make("p", "", message));
+    if (rows.length) {
+      const list = make("ul", "game-dialog-list");
+      for (const row of rows) {
+        const line = make("li");
+        line.append(make("span", "", row.label), make("b", "", row.value || ""));
+        list.appendChild(line);
+      }
+      body.appendChild(list);
+    }
+    if (total) body.appendChild(make("div", "game-dialog-total", total));
+    const actions = make("div", "game-dialog-actions");
+    const cancel = cancelText ? make("button", "sbtn", cancelText) : null;
+    const accept = make("button", "sbtn game-dialog-accept", confirmText);
+    for (const button of [cancel, accept]) {
+      if (!button) continue;
+      button.type = "button";
+      actions.appendChild(button);
+    }
+    dialog.append(heading, body, actions);
+
+    return new Promise((resolve) => {
+      let answer = false;
+      cancel?.addEventListener("click", () => dialog.close());
+      accept.addEventListener("click", () => { answer = true; dialog.close(); });
+      dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); }); // bấm ra ngoài = hủy
+      dialog.addEventListener("keydown", (event) => event.stopPropagation()); // không lọt phím tắt vào game
+      dialog.addEventListener("close", () => { dialog.remove(); resolve(answer); }, { once: true });
+      this.hideTip?.();
+      if (typeof Input !== "undefined") Input.stopMovement?.();
+      document.body.appendChild(dialog);
+      dialog.showModal();
+      (cancel || accept).focus(); // thao tác không hoàn tác thì Enter mặc định là Hủy
+    });
+  },
+
+  askConfirm(options) {
+    return this.openDialog({ cancelText: "Hủy", ...options });
+  },
+
+  showAlert(message, title = "Thông báo") {
+    return this.openDialog({ title, message, confirmText: "Đã hiểu" });
+  },
+
   notify(message, type = "info") {
     if (message === undefined || message === null || String(message).trim() === "") return null;
     const text = String(message).trim();
