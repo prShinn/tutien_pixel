@@ -622,6 +622,8 @@ const ProfessionPicker = {
       const names = { MELEE: "Chiến Binh", ARCHER: "Cung Thủ", MAGE: "Pháp Sư" };
       UI.notify(`Đã trở thành ${names[profession] || profession}.`, "success");
       if (response.result?.unequippedWeapon) UI.log("Vũ khí cũ không hợp nghề đã được cất vào túi.", "system");
+    } catch (error) {
+      this._setError(error?.message || "Không kết nối được máy chủ, hãy thử lại.");
     } finally {
       this._busy = false;
       cards.forEach((card) => { card.disabled = false; });

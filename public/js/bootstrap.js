@@ -15,7 +15,7 @@
     { id: "auth", src: "./js/auth.js?v=5", dependsOn: ["network"] },
     { id: "world", src: "./js/world.js?v=12", dependsOn: ["network"] },
     { id: "monster", src: "./js/monster.js?v=3", dependsOn: ["world"] },
-    { id: "skills", src: "./js/skills.js?v=19", dependsOn: ["world", "network"] },
+    { id: "skills", src: "./js/skills.js?v=20", dependsOn: ["world", "network"] },
     { id: "combat", src: "./js/combat.js?v=6", dependsOn: ["world", "network"] },
     { id: "cultivation", src: "./js/cultivation.js?v=4", dependsOn: ["network"] },
     { id: "inventory", src: "./js/inventory.js?v=5", dependsOn: ["network"] },
@@ -23,12 +23,12 @@
     { id: "forge", src: "./js/forge.js?v=1", dependsOn: ["inventory", "balance", "item-fx"] },
     { id: "shop", src: "./js/shop.js?v=7", dependsOn: ["inventory", "alchemy", "item-fx"] },
     { id: "render", src: "./js/render.js?v=21", dependsOn: ["visual-effects", "item-fx"] },
-    { id: "skill-vfx", src: "./js/skill-vfx.js?v=23", dependsOn: ["api", "visual-effects"] },
+    { id: "skill-vfx", src: "./js/skill-vfx.js?v=24", dependsOn: ["api", "visual-effects"] },
     { id: "ui", src: "./js/ui.js?v=23", dependsOn: ["render", "visual-effects", "item-fx"] },
     { id: "hub", src: "./js/hub.js?v=1", dependsOn: ["network", "ui"] },
     { id: "quest", src: "./js/quest.js?v=4", dependsOn: ["network", "ui"] },
     { id: "input", src: "./js/input.js?v=10", dependsOn: ["world", "network"] },
-    { id: "game-entry", src: "./js/game.js?v=17", dependsOn: ["socket-client", "api", "auto-loot", "visual-effects", "utils", "balance", "item-fx", "game-data", "network", "auth", "world", "monster", "skills", "combat", "cultivation", "inventory", "alchemy", "forge", "shop", "render", "skill-vfx", "ui", "hub", "quest", "input"] },
+    { id: "game-entry", src: "./js/game.js?v=18", dependsOn: ["socket-client", "api", "auto-loot", "visual-effects", "utils", "balance", "item-fx", "game-data", "network", "auth", "world", "monster", "skills", "combat", "cultivation", "inventory", "alchemy", "forge", "shop", "render", "skill-vfx", "ui", "hub", "quest", "input"] },
   ];
   const timeoutMs = 20000;
   const errorPanel = document.getElementById("client-boot-error");

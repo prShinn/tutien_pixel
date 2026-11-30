@@ -233,7 +233,7 @@ const SkillSystem = {
       const effect = String(skill.effect || "");
       let shouldCast = false;
       if (this.isOffensive(skill)) {
-        const range = Math.max(1, Number(skill.range || 5)) * CFG.SKILL_RANGE_SCALE;
+        const range = this.effectiveRange(skill) * CFG.SKILL_RANGE_SCALE;
         shouldCast = dist(target.px, target.py, player.px, player.py) <= range
           && (!skill.requiresLineOfSight || Combat.hasClearShot(player, target));
       } else if (effect === "heal") {
@@ -280,6 +280,13 @@ const SkillSystem = {
 
   // Mô hình A: kỹ năng nghề mang linhCan "ANY" (mọi linh căn dùng được, linh căn chỉ ấn hệ).
   // Nhân vật cũ chưa chọn nghề giữ luật cũ: kỹ năng đúng linh căn, không có nghề.
+  // Tầm thi triển khớp BE: kỹ năng nghề có sát thương cộng thêm tầm của ấn hệ (Phong +1).
+  effectiveRange(skill, fallback = 5, player = S.player) {
+    const base = Number(skill?.range || fallback);
+    const imbued = skill?.profession && skill.linhCan === "ANY" && Number(skill.satThuong || 0) > 0;
+    return Math.max(1, base + (imbued ? Number(player?.rootImbue?.rangeBonus || 0) : 0));
+  },
+
   belongsToPlayer(skill, player = S.player) {
     if (!skill || !player || (skill.profession || null) !== (player.profession || null)) return false;
     if (String(skill.category || "ACTIVE").toUpperCase() === "PASSIVE") return false;
@@ -648,7 +655,7 @@ const SkillSystem = {
       return;
     }
 
-    const maxRange = (skill.range || 5) * CFG.SKILL_RANGE_SCALE;
+    const maxRange = this.effectiveRange(skill) * CFG.SKILL_RANGE_SCALE;
     const canTarget = (monster) => monster && !monster.dead
       && dist(monster.px, monster.py, p.px, p.py) <= maxRange
       && (!skill.requiresLineOfSight || Combat.hasClearShot(p, monster));
@@ -1011,7 +1018,7 @@ const SkillSystem = {
       rows.push(['Hồi chiêu', `${this.skillCooldownSeconds(skill)}s`]);
       const aoeRadius = Number(skill.aoeR ?? skill.dienRong ?? 0);
       const rangeScale = Number(CFG?.SKILL_RANGE_SCALE) || 1;
-      rows.push(['Tầm đánh', aoeRadius > 0 || skill.aoe === true ? `Diện rộng r${aoeRadius}` : `${Number(skill.range || 0) * rangeScale} ô`]);
+      rows.push(['Tầm đánh', aoeRadius > 0 || skill.aoe === true ? `Diện rộng r${aoeRadius}` : `${this.effectiveRange(skill, 0) * rangeScale} ô`]);
       if (skill.targetType === 'SELF') rows.push(['Mục tiêu', 'Bản thân']);
       else if (skill.targetType === 'ENEMY') rows.push(['Mục tiêu', 'Kẻ địch']);
       const effect = String(skill.effect || skill.sfx_code || '').toLowerCase();

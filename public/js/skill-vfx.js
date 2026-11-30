@@ -404,7 +404,7 @@ const SkillVFX = {
       this.playCast(skill, source, [source], mode);
       return;
     }
-    const maxRange = Number(skill.range || 5) * CFG.SKILL_RANGE_SCALE;
+    const maxRange = (typeof SkillSystem !== "undefined" && SkillSystem.effectiveRange ? SkillSystem.effectiveRange(skill) : Number(skill.range || 5)) * CFG.SKILL_RANGE_SCALE;
     const target = (S.target && !S.target.dead && dist(S.target.px, S.target.py, source.px, source.py) <= maxRange)
       ? S.target
       : (S.monsters || [])
