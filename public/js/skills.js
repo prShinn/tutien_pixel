@@ -45,6 +45,7 @@ function mapBESkillToFE(sk) {
     icon: sk.icon || (damageType === "MAGIC" ? "✨" : "⚔️"),
     img: sk.img || "",
     vfxForm: sk.vfxForm || "",
+    profession: sk.profession || null,
     requiresLineOfSight: Boolean(sk.requiresLineOfSight),
     weaponKinds: Array.isArray(sk.weaponKinds) ? sk.weaponKinds : [],
     linhCan: sk.linhCan || "",
@@ -270,10 +271,19 @@ const SkillSystem = {
   },
 
   animateCast(actor, skill) {
+    if (!actor || !skill) return;
     const physicalStrike = this.isOffensive(skill) && String(skill.damageType || "PHYSICAL").toUpperCase() !== "MAGIC";
-    actor.animState = physicalStrike ? "attack" : "cast";
+    actor.animState = skill.profession ? (skill.profession === "MELEE" ? "attack" : "cast") : (physicalStrike ? "attack" : "cast");
     actor.animStartedAt = Date.now();
     actor.animUntil = actor.animStartedAt + this.animationDuration(skill);
+  },
+
+  // Mô hình A: kỹ năng nghề mang linhCan "ANY" (mọi linh căn dùng được, linh căn chỉ ấn hệ).
+  // Nhân vật cũ chưa chọn nghề giữ luật cũ: kỹ năng đúng linh căn, không có nghề.
+  belongsToPlayer(skill, player = S.player) {
+    if (!skill || !player || (skill.profession || null) !== (player.profession || null)) return false;
+    if (String(skill.category || "ACTIVE").toUpperCase() === "PASSIVE") return false;
+    return skill.linhCan === player.linhCan || (Boolean(skill.profession) && skill.linhCan === "ANY");
   },
 
   async loadBook() {
@@ -281,8 +291,8 @@ const SkillSystem = {
     try {
       this._book = await Net.get(API.PATHS.data.skillCatalog);
       const catalog = Array.isArray(this._book.skills) ? this._book.skills : [];
-      // Sổ thần thông chỉ hiện kỹ năng của linh căn nhân vật; kỹ năng common do BE tự gán ở ô 1 theo vũ khí.
-      const visible = catalog.filter((skill) => skill.linhCan === S.player.linhCan);
+      // Sổ thần thông chỉ hiện kỹ năng của nghề nhân vật (hoặc của linh căn với nhân vật cũ chưa chọn nghề).
+      const visible = catalog.filter((skill) => this.belongsToPlayer(skill));
       if (this._book.autoSkill !== undefined) S.player.autoSkill = this._book.autoSkill ?? null;
       const hasLearned = Array.isArray(this._book.learnedSkills);
       const learned = hasLearned ? new Set(this._book.learnedSkills.map(String)) : null;
@@ -397,7 +407,7 @@ const SkillSystem = {
     this.hideTooltip(true); // danh sách sắp được vẽ lại, nút đang ghim thẻ mô tả sẽ bị thay
     const learned = new Set((this._book.learnedSkills || []).map(String));
     const catalog = Array.isArray(this._book.skills) ? this._book.skills : [];
-    const visible = catalog.filter((skill) => skill.linhCan === S.player?.linhCan);
+    const visible = catalog.filter((skill) => this.belongsToPlayer(skill));
     const visibleByCode = new Map(visible.map((skill) => [String(skill.code || skill.id || ""), skill]));
     const selectedOrder = Array.from(this._selected);
     const slotByCode = new Map(selectedOrder.map((code, idx) => [code, idx]));
@@ -968,6 +978,16 @@ const SkillSystem = {
     }
   },
 
+  // Mô tả ngắn lớp ấn hệ linh căn (BE trả PlayerDTO.rootImbue) gắn lên kỹ năng nghề có sát thương.
+  describeImbue(imbue) {
+    if (!imbue) return '';
+    const parts = [];
+    if (imbue.damagePct > 0) parts.push(`+${Math.round(imbue.damagePct * 100)}% sát thương`);
+    if (imbue.rangeBonus > 0) parts.push(`+${imbue.rangeBonus} tầm`);
+    if (imbue.effect) parts.push(`${imbue.label || imbue.effect} ${imbue.duration}s`);
+    return parts.join(' · ');
+  },
+
   describeSkill(skill, extraNote = '') {
     const passive = String(skill.category || 'ACTIVE').toUpperCase() === 'PASSIVE';
     const magic = String(skill.damageType || skill.type || '').toUpperCase() === 'MAGIC';
@@ -975,13 +995,17 @@ const SkillSystem = {
     const element = String(skill.linhCan || '').toUpperCase();
     const tags = [{ text: passive ? 'Bị động' : 'Chủ động', kind: passive ? 'passive' : 'active' }];
     if (!passive) tags.push(damage > 0 ? { text: magic ? 'Pháp thuật' : 'Vật lý', kind: magic ? 'magic' : 'phys' } : { text: 'Hỗ trợ', kind: 'support' });
-    tags.push({ text: `Hệ ${SKILL_ELEMENT_LABELS[element] || SKILL_ELEMENT_LABELS.COMMON}`, kind: 'element' });
+    // Kỹ năng nghề (ANY) mang hệ theo linh căn của nhân vật.
+    const shownElement = element === 'ANY' ? String(S.player?.linhCan || '').toUpperCase() : element;
+    tags.push({ text: `Hệ ${SKILL_ELEMENT_LABELS[shownElement] || SKILL_ELEMENT_LABELS.COMMON}`, kind: 'element' });
 
     const rows = [];
     if (!passive) {
       if (damage > 0) {
         const estimate = this.estimateSkillDamage(skill, magic);
         rows.push(['Sát thương', estimate === null ? `×${damage}` : `×${damage} · ước tính ~${estimate}`]);
+        const imbueText = skill.profession && element === 'ANY' ? this.describeImbue(S.player?.rootImbue) : '';
+        if (imbueText) rows.push(['Ấn hệ', imbueText]);
       }
       rows.push(['Linh lực', `${skill.mpCost ?? skill.mpTieuHao ?? 0} MP`]);
       rows.push(['Hồi chiêu', `${this.skillCooldownSeconds(skill)}s`]);

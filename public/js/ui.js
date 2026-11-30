@@ -782,6 +782,27 @@ const UI = {
         };
         detail.appendChild(forgeBtn);
       }
+      if (selected && selected.currency !== "LINH_THACH" && Number(selected.giaBan) > 0) {
+        const sellBtn = document.createElement("button");
+        sellBtn.type = "button";
+        sellBtn.className = "sbtn";
+        sellBtn.textContent = "Bán nhanh cả chồng";
+        const index = this.selectedInventoryIndex;
+        const entry = S.inventory[index];
+        const quantity = Math.max(1, Number(entry.count || 1));
+        sellBtn.disabled = !!this.quickSellPending;
+        sellBtn.onclick = async () => {
+          if (this.quickSellPending || S.inventory[index] !== entry) return;
+          if (!window.confirm(`Bán ${selected.name || selected.id} ×${quantity}?`)) return;
+          this.quickSellPending = sellBtn.disabled = true;
+          try { await Shop.sell(index, quantity); }
+          finally {
+            this.quickSellPending = false;
+            this.buildInv();
+          }
+        };
+        detail.appendChild(sellBtn);
+      }
     }
     const selection = document.getElementById("inv-selection");
     const useBtn = document.getElementById("inv-use-btn");

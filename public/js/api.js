@@ -12,6 +12,7 @@ function resolveApiBase() {
   return target.origin;
 }
 const API_BASE = resolveApiBase();
+let professionsReady = false;
 
 async function assertPersistentStorage() {
   let health;
@@ -37,12 +38,14 @@ async function assertPersistentStorage() {
     }
     throw error;
   }
+  professionsReady = readiness?.capabilities?.professionsV1 === true;
   return true;
 }
 
 const API = Object.freeze({
   BASE: API_BASE,
   REAL_BACKEND_ONLY: true,
+  get professionsReady() { return professionsReady; },
   assertPersistentStorage,
   SOCKET_URL: API_BASE,
   AUTO_SAVE_MS: 30000,
@@ -67,7 +70,7 @@ const API = Object.freeze({
     player: {
       create: "/api/player", me: "/api/player/me", state: "/api/player/state", byUser: (id) => `/api/player/by-user/${encodeURIComponent(id)}`,
       power: "/api/player/power", walletLedger: "/api/player/wallet/ledger", update: (id) => `/api/player/${encodeURIComponent(id)}`,
-      allocateStats: "/api/player/stats/allocate", respawn: "/api/player/respawn", absorb: "/api/player/cultivation/absorb", breakthrough: "/api/player/cultivation/breakthrough",
+      allocateStats: "/api/player/stats/allocate", chooseProfession: "/api/player/profession", respawn: "/api/player/respawn", absorb: "/api/player/cultivation/absorb", breakthrough: "/api/player/cultivation/breakthrough",
       useItem: "/api/player/inventory/use", buy: "/api/player/shop/buy", sell: "/api/player/shop/sell",
       learnSkill: "/api/player/skills/learn", equipSkills: "/api/player/skills/equip", equipItem: "/api/player/equipment/equip", unequipItem: "/api/player/equipment/unequip",
     },

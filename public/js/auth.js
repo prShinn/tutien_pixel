@@ -238,6 +238,8 @@ const Auth = {
     }
     if (!initialMap) console.warn("[Auth] Không tải được map hợp lệ; chờ world_init từ Socket.IO.", worldDto?.error || "Map response thiếu dữ liệu ô.");
     enterGame(initialMap, S.player.x, S.player.y);
+    // Nhân vật cũ chưa có nghề: mời chọn nghề 1 lần khi máy chủ đã hỗ trợ.
+    if (API.professionsReady && !S.player.profession && typeof ProfessionPicker !== "undefined") ProfessionPicker.open();
   },
 
   playOffline() {

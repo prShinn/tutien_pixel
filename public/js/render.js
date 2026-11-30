@@ -822,6 +822,8 @@ const Render = {
     const frameIndex = activeAction === "idle"
       ? idleFrame
       : (activeAction === "walk" ? rawFrame : activeAction === "attack" && defaultCharacterSheet ? attackPose : Math.min(3, Math.floor(actionElapsed / animation.speed)));
+    // Hàng attack của sprite gốc chứa tư thế theo vũ khí, không phải bốn khung liên tiếp.
+    const showingAttackPose = attackProgress >= 0.22 && attackProgress < 0.78;
     const hurtProgress = activeAction === "hurt"
       ? Math.max(0, Math.min(1, (260 - (Number(actor.animUntil || now) - now)) / 260))
       : 0;
@@ -835,7 +837,7 @@ const Render = {
     const idlePhase = now * 0.0022;
     // Nhún tại chỗ (thở khi đứng, nhấp nhô theo bước) giữ cả khi giảm chuyển động: biên độ chỉ vài pixel.
     const bob = walking
-      ? 0.25 + (1 - Math.cos(walkPhase * 2)) * 0.88
+      ? 0.25 + (1 - Math.cos(walkPhase * 2)) * (reduceMotion ? 0.55 : 1.15)
       : (idle ? (1 - Math.cos(idlePhase)) * 0.4 : 0);
     const sway = reduceMotion ? 0 : idle
       ? Math.sin(idlePhase * 0.7) * 0.012
@@ -900,12 +902,14 @@ const Render = {
       ctx.save();
       // `sy` là điểm chạm đất/chân. Sprite được neo lên trên để mép nước
       // chạm đúng chân, trong khi collision vẫn dùng cùng tọa độ world.
-      ctx.translate(sx + facingX * attackMotion * 0.9, sy - bob + facingY * attackMotion * 0.7 + (CFG.ACTOR_FOOT_OFFSET || 0));
+      ctx.translate(sx + facingX * attackMotion * 2.5, sy - bob + facingY * attackMotion * 2 + (CFG.ACTOR_FOOT_OFFSET || 0));
       ctx.rotate(sway - attackPulse * 0.035 + attackMotion * attackLean * (facingX < 0 ? -1 : 1));
       ctx.scale(1 + attackPulse * 0.035, 1 - attackPulse * 0.025);
       ctx.scale(1 + (walking && !reduceMotion ? Math.abs(stride) * 0.035 : 0), 1 - (walking && !reduceMotion ? Math.abs(stride) * 0.025 : 0));
       ctx.scale(facingScale, 1);
-      const spriteFrame = actor?.animation?.kind === "grid"
+      const spriteFrame = defaultCharacterSheet && activeAction === "attack" && !showingAttackPose
+        ? { col: 0, row: 0, cols: actor?.animation?.cols || 4, rows: actor?.animation?.rows || 4 }
+        : actor?.animation?.kind === "grid"
         ? { col: frameIndex % Number(actor.animation.cols || 4), row: animation.row, cols: actor.animation.cols || 4, rows: actor.animation.rows || 4 }
         : (defaultCharacterSheet ? { col: frameIndex, row: animation.row, cols: 4, rows: 4 } : null);
       const drawn = this.drawSprite(imgToDraw, hurtShift * facingScale, -actorH / 2 - 2, actorW, actorH, spriteFrame);

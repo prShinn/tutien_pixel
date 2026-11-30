@@ -871,7 +871,10 @@ const Net = {
         const { attackerId, skillCode, skillName, attackStyle, mp, cooldownMs, gcdMs, loot } = payload;
         const actor = attackerId === socket.id ? S.player : S.players.get(attackerId);
         const vfx = typeof SkillVFX !== "undefined" ? SkillVFX : null;
-        const skill = skillCode && vfx ? vfx.findSkill(skillCode, actor) : null;
+        const knownSkill = skillCode && vfx ? vfx.findSkill(skillCode, actor) : null;
+        const skill = skillCode && payload.profession && payload.vfxForm
+          ? { ...knownSkill, code: skillCode, name: skillName, profession: payload.profession, linhCan: payload.linhCan, vfxForm: payload.vfxForm, dienRong: payload.dienRong, aoeR: payload.dienRong }
+          : knownSkill;
         if (attackerId === socket.id && typeof Sound !== "undefined") {
           if (skillCode) Sound.play("skill", { element: S.player?.linhCan });
           else if (payload.critical) Sound.play("crit");

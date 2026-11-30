@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Vạn Cổ Đế Tôn</title>
     <link rel="stylesheet" href="./css/style.css?v=5" />
-    <link rel="stylesheet" href="./css/game-hub.css?v=19" />
+    <link rel="stylesheet" href="./css/game-hub.css?v=20" />
   </head>
   <body>
     <!-- ══════════════════════════════════════ SCREEN: AUTH -->
@@ -130,15 +130,22 @@
           </div>
         </div>
         <div class="field-group">
-          <details>
+          <label for="creation-profession" id="creation-profession-label" class="sec-title" hidden>✦ CHỌN NGHỀ NGHIỆP</label>
+          <select id="creation-profession" hidden disabled>
+            <option value="">Chọn một nghề</option>
+            <option value="MELEE">Chiến Binh · Đao, kiếm, thương</option>
+            <option value="ARCHER">Cung Thủ · Cung, nỏ</option>
+            <option value="MAGE">Pháp Sư · Gậy, trượng, sách</option>
+          </select>
+          <details id="creation-profession-preview">
             <summary class="sec-title">✦ NGHỀ NGHIỆP · XEM TRƯỚC</summary>
             <p>Tính năng chọn nghề sẽ mở khi máy chủ hỗ trợ lưu nghề.</p>
             <ul>
-              <li><strong>Cận chiến:</strong> Đao, kiếm, thương · áp sát, quét vòng, đâm xuyên.</li>
-              <li><strong>Cung thủ:</strong> Cung, nỏ · bắn liên tiếp, bắn xuyên, lùi bắn.</li>
-              <li><strong>Pháp sư:</strong> Gậy, trượng, sách · tụ khí, nổ vùng, kết giới.</li>
+              <li><strong>Chiến Binh:</strong> Đao, kiếm, thương · áp sát, quét vòng, đâm xuyên.</li>
+              <li><strong>Cung Thủ:</strong> Cung, nỏ · bắn liên tiếp, bắn xuyên, mưa tên.</li>
+              <li><strong>Pháp Sư:</strong> Gậy, trượng, sách · linh đạn, nổ vùng, kết giới.</li>
             </ul>
-            <p>Kỹ năng khởi đầu: Ngũ Hành Kiếm / Khí. Linh căn quyết định hệ sát thương.</p>
+            <p>Nghề quyết định bộ kỹ năng. Linh căn ấn hệ lên kỹ năng: cộng sát thương hoặc gây hiệu ứng lên mục tiêu.</p>
           </details>
         </div>
         <div class="field-group">
@@ -575,6 +582,22 @@
     </div>
 
     <!-- BREAKTHROUGH QUALITY PICKER -->
+    <!-- Nhân vật cũ chưa có nghề: chọn nghề 1 lần (BE: POST /api/player/profession). -->
+    <div id="profession-modal" role="dialog" aria-modal="true" aria-labelledby="profession-modal-title">
+      <div class="modal-box profession-modal-box">
+        <div class="modal-header">
+          <span class="modal-title" id="profession-modal-title">✦ Chọn Nghề Nghiệp</span>
+          <button class="modal-close-btn" type="button" onclick="ProfessionPicker.close()">Để sau</button>
+        </div>
+        <p class="profession-intro">Nghề quyết định bộ kỹ năng và vũ khí. Linh căn <strong id="profession-root-label"></strong> ấn hệ lên mọi kỹ năng nghề. Chỉ chọn được một lần; vũ khí không hợp nghề sẽ được cất vào túi.</p>
+        <div class="profession-grid">
+          <button type="button" class="profession-card" onclick="ProfessionPicker.choose('MELEE')"><strong>⚔️ Chiến Binh</strong><span>Đao, kiếm, thương</span><small>Áp sát, quét vòng, đâm xuyên, khiên thân.</small></button>
+          <button type="button" class="profession-card" onclick="ProfessionPicker.choose('ARCHER')"><strong>🏹 Cung Thủ</strong><span>Cung, nỏ</span><small>Bắn liên tiếp, xuyên giáp, mưa tên, tăng tốc.</small></button>
+          <button type="button" class="profession-card" onclick="ProfessionPicker.choose('MAGE')"><strong>🔮 Pháp Sư</strong><span>Gậy, trượng, sách</span><small>Linh đạn, nổ vùng, kết giới, hồi linh lực.</small></button>
+        </div>
+        <p id="profession-error" class="profession-error" role="alert" hidden></p>
+      </div>
+    </div>
     <div id="breakthrough-modal" role="dialog" aria-modal="true" aria-labelledby="breakthrough-modal-title">
       <div class="modal-box bt-modal-box">
         <div class="modal-header">
@@ -732,6 +755,6 @@
         <button type="button" onclick="window.location.reload()">Tải lại game</button>
       </section>
     </div>
-    <script src="./js/bootstrap.js?v=53"></script>
+    <script src="./js/bootstrap.js?v=58"></script>
   </body>
 </html>

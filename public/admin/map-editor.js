@@ -1094,9 +1094,6 @@ function updateMonsterTemplateMeta() {
     return;
   }
   infoEl.textContent = `${m.name} · Cấp ${m.level || 1} · Hệ ${m.linhCan || "KIM"} · HP: ${m.hp || m.maxHp || 90} · ATK: ${m.atk || 9} · DEF: ${m.def || 2}`;
-  if (!$("monster-pack-id").value.trim()) {
-    $("monster-pack-id").value = `PACK_${val}_01`;
-  }
 }
 
 function resetMonsterPackForm() {
@@ -1169,11 +1166,8 @@ function saveMonsterPack() {
     || editor.monsters.find((item) => String(item.code || item.id) === templateId)
     || { id: templateId, code: templateId, name: templateId, level: 1, type: "NORMAL" };
 
-  if ($("rule-no-monsters").checked || $("map-type").value === "CITY") {
-    $("rule-no-monsters").checked = false;
-    $("rule-safe-zone").checked = false;
-    editor.rules.noMonsters = false;
-    editor.rules.safeZone = false;
+  if ($("map-type").value === "CITY" || $("rule-no-monsters").checked || $("rule-safe-zone").checked) {
+    throw new Error("Map thành trì hoặc map đang bật chế độ an toàn/không quái không thể tạo bãi quái. Kiểm tra quy tắc map trước khi thêm.");
   }
   const centerX = $("monster-center-x").valueAsNumber;
   const centerY = $("monster-center-y").valueAsNumber;
@@ -1190,7 +1184,7 @@ function saveMonsterPack() {
     const input = $(id);
     if (!input.value || !input.reportValidity()) throw new Error("Kiểm tra lại số lượng, bán kính và thông số truy đuổi.");
   }
-  let ordinal = editor.monsterSpawns.length + 1;
+  let ordinal = 1;
   while (editor.monsterSpawns.some((item) => item.packId === `PACK_${templateId}_${ordinal}`)) ordinal++;
   const generatedId = `PACK_${templateId}_${ordinal}`;
   const packId = ($("monster-pack-id").value.trim() || generatedId).toUpperCase().replace(/[^A-Z0-9_-]+/g, "_");
@@ -1206,7 +1200,10 @@ function saveMonsterPack() {
     chaseDurationMs: Number($("monster-chase").value) || 7000,
   };
   const oldId = editor.selectedMonsterPackId;
-  const index = editor.monsterSpawns.findIndex((item) => item.packId === (oldId || packId));
+  if (editor.monsterSpawns.some((item) => item.packId === packId && item.packId !== oldId)) {
+    throw new Error("Mã bãi quái đã tồn tại. Chọn mã khác hoặc để trống để tạo mã tự động.");
+  }
+  const index = oldId ? editor.monsterSpawns.findIndex((item) => item.packId === oldId) : -1;
   if (index >= 0) editor.monsterSpawns[index] = pack;
   else editor.monsterSpawns.push(pack);
 
@@ -1216,6 +1213,8 @@ function saveMonsterPack() {
 
   editor.rules.monsterPacksOnly = true;
   editor.selectedMonsterPackId = packId;
+  $("monster-pack-id").value = packId;
+  $("delete-monster-pack").disabled = false;
   editor.dirty = true;
   renderMonsterPackList();
   requestDraw();

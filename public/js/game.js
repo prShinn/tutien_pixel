@@ -356,6 +356,11 @@ function adj(s, d) {
 }
 
 async function createCharacter() {
+  const profession = document.getElementById("creation-profession").value;
+  if (API.professionsReady && !["MELEE", "ARCHER", "MAGE"].includes(profession)) {
+    alert("Vui lòng chọn một nghề trước khi tạo nhân vật.");
+    return;
+  }
   const name = document.getElementById("inp-charname").value.trim();
   if (!name) {
     alert("Hãy nhập pháp danh!");
@@ -386,6 +391,7 @@ async function createCharacter() {
         name,
         gender: S.creation.gender,
         linhCan: S.creation.root.id,
+        ...(API.professionsReady ? { profession } : {}),
         stats: { str, agi, vit, ene },
       });
       const player = response?.player || response;
@@ -540,6 +546,10 @@ function bindGenderButtons() {
   male?.addEventListener("click", (event) => { event.preventDefault(); selectGender("MALE"); });
   female?.addEventListener("click", (event) => { event.preventDefault(); selectGender("FEMALE"); });
   selectGender(S.creation.gender);
+  const professionSelect = document.getElementById("creation-profession");
+  professionSelect.hidden = professionSelect.disabled = !API.professionsReady;
+  document.getElementById("creation-profession-label").hidden = !API.professionsReady;
+  document.getElementById("creation-profession-preview").hidden = API.professionsReady;
 }
 
 // ── Helper: Render dynamic root buttons từ API data ──
@@ -561,3 +571,60 @@ function _buildRootButtons() {
     });
   }
 }
+
+// ════════════════════════════════════════════════════════════
+// §16c · Chọn nghề cho nhân vật cũ (profession NULL) — BE là nguồn sự thật
+// ════════════════════════════════════════════════════════════
+const ProfessionPicker = {
+  _busy: false,
+
+  open() {
+    const modal = document.getElementById("profession-modal");
+    if (!modal || !S.player || S.player.profession) return;
+    const rootLabel = document.getElementById("profession-root-label");
+    if (rootLabel) rootLabel.textContent = S.player.root?.tenLinhCan || S.player.root?.name || S.player.linhCan || "";
+    this._setError("");
+    modal.classList.add("open");
+    modal.querySelector(".profession-card")?.focus();
+  },
+
+  close() {
+    document.getElementById("profession-modal")?.classList.remove("open");
+    if (S.player && !S.player.profession) UI.log("Bạn có thể chọn nghề ở lần vào game tới; trước đó kỹ năng giữ theo luật cũ.", "system");
+  },
+
+  _setError(message) {
+    const node = document.getElementById("profession-error");
+    if (!node) return;
+    node.textContent = message;
+    node.hidden = !message;
+  },
+
+  async choose(profession) {
+    if (this._busy) return;
+    this._busy = true;
+    const cards = document.querySelectorAll("#profession-modal .profession-card");
+    cards.forEach((card) => { card.disabled = true; });
+    try {
+      const response = await Net.mutate("POST", API.PATHS.player.chooseProfession, { profession });
+      if (!response?.player) {
+        this._setError(response?.error || "Chưa chọn được nghề, hãy thử lại.");
+        return;
+      }
+      Net.applyPlayerSnapshot(response.player);
+      if (typeof SkillSystem !== "undefined") {
+        SkillSystem._book = null;
+        SkillSystem.renderSkillBar?.();
+      }
+      UI.buildInv?.();
+      UI.update?.();
+      document.getElementById("profession-modal")?.classList.remove("open");
+      const names = { MELEE: "Chiến Binh", ARCHER: "Cung Thủ", MAGE: "Pháp Sư" };
+      UI.notify(`Đã trở thành ${names[profession] || profession}.`, "success");
+      if (response.result?.unequippedWeapon) UI.log("Vũ khí cũ không hợp nghề đã được cất vào túi.", "system");
+    } finally {
+      this._busy = false;
+      cards.forEach((card) => { card.disabled = false; });
+    }
+  },
+};

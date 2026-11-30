@@ -3549,3 +3549,48 @@
 .hud-skill-effect-icon.skill-art-icon {
   image-rendering: auto;
 }
+
+/* Chọn nghề cho nhân vật cũ (profession NULL) */
+#profession-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  z-index: 230;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+#profession-modal.open { display: flex; }
+.profession-modal-box {
+  width: min(640px, calc(100vw - 24px));
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--hub-panel);
+  border: 2px solid var(--hub-trim);
+}
+.profession-intro { margin: 10px 14px; font-size: 12px; line-height: 1.5; }
+.profession-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+.profession-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 44px;
+  padding: 12px;
+  text-align: left;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid var(--hub-trim);
+  cursor: pointer;
+}
+.profession-card:hover,
+.profession-card:focus-visible { border-color: #ffd36b; outline: none; }
+.profession-card:disabled { opacity: 0.55; cursor: wait; }
+.profession-card span { font-size: 11px; opacity: 0.85; }
+.profession-card small { font-size: 11px; line-height: 1.4; opacity: 0.75; }
+.profession-error { margin: 0 14px 14px; color: #ff8a8a; font-size: 12px; }

@@ -108,7 +108,8 @@ const Shop = {
     let buyCount = 0;
     for (const id of CFG.SHOP_SELL || []) {
       const item = CFG.ITEMS[id];
-      if (!item || !item.giaMua || item.currency === "LINH_THACH") continue;
+      // Búa/chùy đã ngừng sử dụng (BE gắn `retired`): không bày bán.
+      if (!item || !item.giaMua || item.currency === "LINH_THACH" || item.retired) continue;
       if (!this.matchesCategory(item, this._activeCategory)) continue;
       buyCount += 1;
       const div = document.createElement("div");

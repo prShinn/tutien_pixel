@@ -52,7 +52,7 @@
 
 **Service cần bàn giao**: `AuthService`, `PlayerService`/use cases register, login, get/create player và persist authoritative player state; repository interface để storage không nằm trong route.
 
-**Ba nghề (hợp đồng đề xuất)**. Thêm `profession` với mã `MELEE`, `ARCHER`, `MAGE` vào request tạo nhân vật và response nhân vật. BE xác thực và lưu nghề trong MySQL. Dữ liệu cũ có thể trả `null` cho tới khi có luồng chọn nghề đã được duyệt. Catalog trả nghề của kỹ năng và loại vũ khí. BE kiểm tra nghề khi trang bị, học, lắp và tung kỹ năng. Ngũ Hành Kiếm / Khí lấy hệ sát thương từ linh căn đã lưu. Xem [kịch bản và nghiệm thu](docs/DESIGN_PROFESSIONS.md).
+**Ba nghề — Mô hình A (đã triển khai 2026-11-30)**. Nghề (`MELEE` Chiến Binh, `ARCHER` Cung Thủ, `MAGE` Pháp Sư) quyết định 6 kỹ năng + đòn cơ bản ô 1 và nhóm vũ khí; linh căn chỉ ấn hệ (sát thương/hiệu ứng lên mục tiêu) + nội tại. Búa/chùy bỏ khỏi game. Nhân vật cũ chọn nghề 1 lần qua `POST /api/player/profession`. Xem [kịch bản và nghiệm thu](docs/DESIGN_PROFESSIONS.md).
 
 **Bắt buộc xử lý**
 
@@ -63,6 +63,8 @@
 - [ ] Chốt response khi nhân vật đã tồn tại; hiện POST có thể trả HTTP 409 nhưng body là PlayerDTO trực tiếp, trong khi FE bỏ qua `response.ok` ở `Net._fetch`.
 
 **Acceptance**: auth → load/create player → reload sau restart hoạt động; owner/unauthorized test pass; response player luôn canonical, không dựa vào raw client aggregate.
+
+**Còn lại cho ba nghề**: nghiệm thu trên BE + MySQL thật (cần chạy migration `20261130_player_profession.sql`); động tác/hiệu ứng riêng cho từng kỹ năng nghề trên FE; cân bằng số liệu sau khi chơi thử.
 
 ### BE-03 — World và catalog read services `[P0]`
 

@@ -2,7 +2,7 @@
 
 ## Kết nối bắt buộc
 
-Game và Admin dùng REST/Socket.IO của BE tại D:\Work\game\tu-tien-server\tutien_pixel_be. Account, player, inventory, tiền và quest được BE ghi vào MySQL thật.
+Game và Admin dùng REST/Socket.IO của BE tại D:\Setup\mine\tutien_pixel_be. Account, player, inventory, tiền và quest được BE ghi vào MySQL thật.
 
 FE .env chứa cấu hình local, được Git ignore.
 
