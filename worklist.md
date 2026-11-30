@@ -52,6 +52,8 @@
 
 **Service cần bàn giao**: `AuthService`, `PlayerService`/use cases register, login, get/create player và persist authoritative player state; repository interface để storage không nằm trong route.
 
+**Ba nghề (hợp đồng đề xuất)**. Thêm `profession` với mã `MELEE`, `ARCHER`, `MAGE` vào request tạo nhân vật và response nhân vật. BE xác thực và lưu nghề trong MySQL. Dữ liệu cũ có thể trả `null` cho tới khi có luồng chọn nghề đã được duyệt. Catalog trả nghề của kỹ năng và loại vũ khí. BE kiểm tra nghề khi trang bị, học, lắp và tung kỹ năng. Ngũ Hành Kiếm / Khí lấy hệ sát thương từ linh căn đã lưu. Xem [kịch bản và nghiệm thu](docs/DESIGN_PROFESSIONS.md).
+
 **Bắt buộc xử lý**
 
 - [ ] Không tin `userId`, stats dẫn xuất, HP/MP, xu, inventory, realm hoặc progression client gửi.
