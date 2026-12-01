@@ -1837,7 +1837,6 @@ async function initializeMapEditorData() {
   await Promise.allSettled([
     refreshMapList(),
     fetchMonstersPaged({ page: 1, append: false }),
-    refreshQuestOptions(),
   ]);
   if (query.get("map")) {
     await loadMap();

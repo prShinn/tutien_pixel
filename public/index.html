@@ -365,6 +365,7 @@
           <button class="hud-setting-btn auto-loot-toggle auto-heal-toggle active" type="button" id="btn-auto-heal" aria-pressed="true" aria-label="Tự hồi máu khi HP dưới 50%: đang bật" title="Tắt tự dùng thuốc hồi HP" onclick="Inventory.toggleAutoHeal()"><span class="pixel-icon icon-potion-hp" aria-hidden="true"></span><span id="auto-heal-state">Máu: BẬT</span></button>
           <button class="hud-setting-btn persistent-effects-toggle active" type="button" id="btn-buff-effects" aria-pressed="true" aria-label="Hiệu ứng khi tung chiêu quanh nhân vật: đang hiện" title="Ẩn hiệu ứng khi tung chiêu quanh nhân vật" onclick="UI.toggleBuffEffects()"><span class="buff-effects-icon" aria-hidden="true">FX</span><span id="buff-effects-state">FX: HIỆN</span></button>
           <button class="hud-setting-btn sound-toggle active" type="button" id="btn-sound-bar" aria-pressed="true" aria-label="Âm thanh game: đang bật" title="Bật hoặc tắt âm thanh game" onclick="UI.toggleSound()"><span id="sound-bar-icon" aria-hidden="true">🔊</span><span id="sound-bar-state">Âm: BẬT</span></button>
+          <button class="hud-setting-btn" type="button" id="btn-hud-logout" aria-label="Thoát game" title="Đăng xuất và thoát về màn hình đăng nhập" onclick="Auth.logout()"><span aria-hidden="true">🚪</span><span>Thoát</span></button>
         </div>
         </div>
       </div>
@@ -416,7 +417,6 @@
                 <button class="sbtn" onclick="UI.toggleKpahMenu(); AlchemyUI.open()">Luyện Đan</button>
                 <button class="sbtn" onclick="UI.toggleKpahMenu(); ForgeUI.open()">Lò Rèn</button>
                 <button class="sbtn" onclick="Net.saveNow()">Lưu</button>
-                <button class="sbtn" onclick="Auth.logout()">Thoát</button>
               </div>
             </div>
             <div class="kpah-col-right">

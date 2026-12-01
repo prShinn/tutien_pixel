@@ -48,6 +48,7 @@ function mapBESkillToFE(sk) {
     requiresLineOfSight: Boolean(sk.requiresLineOfSight),
     weaponKinds: Array.isArray(sk.weaponKinds) ? sk.weaponKinds : [],
     linhCan: sk.linhCan || "",
+    profession: sk.profession || "",
     tier: sk.tier || 1,
     autoAssigned: Boolean(sk.autoAssigned),   // ô 1: kỹ năng common BE tự gán theo vũ khí
     category: isPassive ? "PASSIVE" : "ACTIVE",
@@ -219,8 +220,8 @@ const SkillSystem = {
 
   isOffensive(skill) {
     if (!skill) return false;
-    return Number(skill.satThuong || 0) > 0
-      && !["heal", "shield", "cleanse", "speed"].includes(String(skill.effect || ""));
+    // Khớp luật BE: chiêu có sát thương luôn cần mục tiêu, kể cả khi kèm hồi máu/giải trừ.
+    return Number(skill.satThuong || 0) > 0;
   },
 
   tryAutoSkill(target) {
@@ -289,8 +290,7 @@ const SkillSystem = {
     try {
       this._book = await Net.get(API.PATHS.data.skillCatalog);
       const catalog = Array.isArray(this._book.skills) ? this._book.skills : [];
-      // Sổ thần thông chỉ hiện kỹ năng của linh căn nhân vật; kỹ năng common do BE tự gán ở ô 1 theo vũ khí.
-      const visible = catalog.filter((skill) => skill.linhCan === S.player.linhCan);
+      const visible = this.visibleBookSkills(catalog);
       if (this._book.autoSkill !== undefined) S.player.autoSkill = this._book.autoSkill ?? null;
       const hasLearned = Array.isArray(this._book.learnedSkills);
       const learned = hasLearned ? new Set(this._book.learnedSkills.map(String)) : null;
@@ -320,6 +320,15 @@ const SkillSystem = {
     } catch (error) {
       console.warn("[Skill] Không tải được sổ thần thông", error);
     }
+  },
+
+  // Cùng luật BE khi lĩnh hội/trang bị: đúng nghề, và là kỹ năng nghề dùng chung hoặc đúng linh căn.
+  // Kỹ năng common (ô 1 tự gán) không nằm trong danh sách; nhân vật cũ chưa có nghề giữ luật theo linh căn.
+  visibleBookSkills(catalog) {
+    const profession = S.player?.profession || "";
+    const root = S.player?.linhCan || "";
+    return catalog.filter((skill) => (skill.profession || "") === profession
+      && (skill.linhCan === root || (Boolean(profession) && skill.linhCan === "ANY")));
   },
 
   isLoadoutDirty() {
@@ -405,7 +414,7 @@ const SkillSystem = {
     this.hideTooltip(true); // danh sách sắp được vẽ lại, nút đang ghim thẻ mô tả sẽ bị thay
     const learned = new Set((this._book.learnedSkills || []).map(String));
     const catalog = Array.isArray(this._book.skills) ? this._book.skills : [];
-    const visible = catalog.filter((skill) => skill.linhCan === S.player?.linhCan);
+    const visible = this.visibleBookSkills(catalog);
     const visibleByCode = new Map(visible.map((skill) => [String(skill.code || skill.id || ""), skill]));
     const selectedOrder = Array.from(this._selected);
     const slotByCode = new Map(selectedOrder.map((code, idx) => [code, idx]));

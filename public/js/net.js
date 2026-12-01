@@ -356,6 +356,8 @@ const Net = {
 
   applyPlayerSnapshot(player, { render = true, position = false } = {}) {
     if (!player || typeof player !== "object" || !S.player) return false;
+    // Phản hồi về trễ hoặc replay idempotent mang version cũ hơn: bỏ qua để không đè mất vật phẩm vừa nhận.
+    if (!position && Number(player.version) < Number(S.player.version)) return false;
     const prevSkills = S.player.skills;
     const next = { ...player };
     // Vị trí trong snapshot đọc từ DB (lưu trễ ~2s) nên cũ hơn vị trí đang chạy: ghi đè sẽ kéo nhân vật giật lùi.

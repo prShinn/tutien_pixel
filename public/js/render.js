@@ -695,6 +695,7 @@ const Render = {
     ctx.save();
     ctx.translate(pivotX, pivotY);
     if (mirrored) ctx.scale(-1, 1);
+    ctx.scale(0.55, 0.55);
 
     if (["sword", "saber", "heavy"].includes(style)) {
       const start = style === "heavy"
@@ -774,9 +775,10 @@ const Render = {
         ctx.fillRect(bladeLength + 5, 5, 2, 2);
       }
     } else if (style === "staff" || style === "spear" || style === "wand") {
-      const aim = up ? -Math.PI / 2 : down ? Math.PI / 2 : 0;
+      const aim = up ? -Math.PI / 2 : down ? (attacking ? Math.PI / 2 : -Math.PI / 2 + 0.45) : (attacking ? -0.35 : -Math.PI / 2 + 0.42);
       const drawOffset = (-windup + 3 * eased - 2 * recovery) * (style === "wand" ? 0.5 : 1);
-      const ready = style === "spear" ? -0.55 : -0.9;
+      const ready = style === "spear" ? -0.45 : (attacking ? -0.6 : 0);
+      ctx.translate(2.5, 2);
       ctx.rotate(aim + ready * (1 - Math.sin(progress * Math.PI)));
       ctx.translate(drawOffset, 0);
       const length = style === "spear" ? 14 : style === "wand" ? 6 : 12;
@@ -809,10 +811,10 @@ const Render = {
       }
       ctx.translate(-drawOffset, 0);
     } else if (style === "bow" || style === "crossbow") {
-      ctx.rotate(up ? -Math.PI / 2 : down ? Math.PI / 2 : 0);
+      ctx.rotate(attacking && (up || down) ? (up ? -Math.PI / 2 : Math.PI / 2) : 0);
       const span = style === "bow" ? 6 : 4;
       const pull = Math.round(4 * windup * (1 - eased));
-      ctx.translate(-5, 0); // Align the bow grip to the hand.
+      ctx.translate(-2, 0); // Giữ cung/nỏ sát tay theo hướng 2 bên, tránh bay xa khi đi lên/xuống.
       // Recurved limbs: each row bends forward toward the grip, outlined, with gold tips and leather grip.
       for (let i = -span; i <= span; i += 1) {
         const t = Math.abs(i) / span;

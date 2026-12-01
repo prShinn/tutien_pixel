@@ -205,6 +205,8 @@ const UI = {
     if (el?.style.display === "flex") {
       SkillSystem.loadBook();
       UI.renderEquipment(true);
+    } else {
+      this.hideTip();
     }
   },
   showDeathModal() {

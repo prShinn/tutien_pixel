@@ -28,7 +28,8 @@ const Combat = {
   canReachWithBasic(player, target, range = this.basicRange(player)) {
     if (dist(player.px, player.py, target.px, target.py) > range) return false;
     const style = player.equipment?.weapon?.basicAttack?.style;
-    return !["staff", "spear", "bow", "crossbow"].includes(style) || this.hasClearShot(player, target);
+    const isRangedProf = player?.profession === "ARCHER" || player?.profession === "MAGE";
+    return (!["staff", "spear", "bow", "crossbow"].includes(style) && !isRangedProf) || this.hasClearShot(player, target);
   },
 
   // Cầm vũ khí tầm xa: kỹ năng tấn công bắn xa ít nhất bằng đòn thường. Phải khớp skillRange ở BE.
@@ -46,9 +47,10 @@ const Combat = {
 
   basicRange(player = S.player) {
     const range = player?.equipment?.weapon?.basicAttack?.range;
-    return Number.isFinite(range) && range > 0
-      ? range
-      : CFG.BASIC_ATTACK_RANGE * CFG.TS + (CFG.ATTACK_RANGE_PADDING || 0);
+    if (Number.isFinite(range) && range > 0) return range;
+    if (player?.profession === "ARCHER") return 10 * CFG.TS;
+    if (player?.profession === "MAGE") return 9 * CFG.TS;
+    return CFG.BASIC_ATTACK_RANGE * CFG.TS + (CFG.ATTACK_RANGE_PADDING || 0);
   },
   // ── Hệ thống Vai Trò (Role) dựa trên thuộc tính ──
   getRole() {
