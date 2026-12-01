@@ -35,6 +35,7 @@ export const S = {
   creation: {
     root: null,
     gender: "MALE",
+    profession: null,
     points: { str: 5, agi: 5, vit: 5, ene: 5, remaining: 10 },
   },
 };

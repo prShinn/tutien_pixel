@@ -6,14 +6,18 @@ const ItemStudio = (() => {
     const corners = [0, width - 1, width * (height - 1), width * height - 1];
     if (corners.some((index) => pixels[index * 4 + 3] < 128)) return;
     const colors = corners.map((index) => pixels.slice(index * 4, index * 4 + 3));
+    const distance = (offset) => Math.min(...colors.map((color) =>
+      Math.max(Math.abs(color[0] - pixels[offset]), Math.abs(color[1] - pixels[offset + 1]), Math.abs(color[2] - pixels[offset + 2]))));
     const visited = new Uint8Array(width * height);
     const queue = [];
+    // Flood from the border; soft edges (smoke, anti-aliasing) fade instead of leaving a halo.
     function visit(index) {
       if (visited[index]) return;
       visited[index] = 1;
       const offset = index * 4;
-      if (!colors.some((color) => color.every((channel, i) => Math.abs(channel - pixels[offset + i]) <= 34))) return;
-      pixels[offset + 3] = 0;
+      const d = distance(offset);
+      if (d > 72) return;
+      pixels[offset + 3] = d <= 40 ? 0 : Math.round(pixels[offset + 3] * (d - 40) / 32);
       queue.push(index);
     }
     for (let x = 0; x < width; x++) {
@@ -34,9 +38,97 @@ const ItemStudio = (() => {
     }
   }
 
-  function drawIcon(bitmap, preview, { size, colors, removeBg, outline }) {
+  // Keep only blobs that matter, dropping stray wisps and specks.
+  function keepMainShapes(solid, width, height, minRatio) {
+    const label = new Int32Array(width * height).fill(-1);
+    const sizes = [];
+    const stack = [];
+    for (let start = 0; start < solid.length; start++) {
+      if (!solid[start] || label[start] >= 0) continue;
+      const id = sizes.length;
+      let count = 0;
+      label[start] = id;
+      stack.push(start);
+      while (stack.length) {
+        const index = stack.pop();
+        count++;
+        const x = index % width;
+        const y = (index - x) / width;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+            const n = ny * width + nx;
+            if (solid[n] && label[n] < 0) { label[n] = id; stack.push(n); }
+          }
+        }
+      }
+      sizes.push(count);
+    }
+    let largest = 0;
+    for (const count of sizes) largest = Math.max(largest, count);
+    for (let i = 0; i < solid.length; i++) {
+      if (solid[i] && sizes[label[i]] < largest * minRatio) solid[i] = 0;
+    }
+  }
+
+  // Alpha-weighted area average: true colors, no browser blur.
+  function downscale(src, sw, sh, left, top, cropW, cropH, w, h) {
+    const out = new Float32Array(w * h * 4);
+    const fx = cropW / w, fy = cropH / h;
+    for (let y = 0; y < h; y++) {
+      const y0 = top + Math.floor(y * fy), y1 = Math.max(y0 + 1, top + Math.floor((y + 1) * fy));
+      for (let x = 0; x < w; x++) {
+        const x0 = left + Math.floor(x * fx), x1 = Math.max(x0 + 1, left + Math.floor((x + 1) * fx));
+        let r = 0, g = 0, b = 0, a = 0, n = 0;
+        for (let yy = y0; yy < y1 && yy < sh; yy++) {
+          for (let xx = x0; xx < x1 && xx < sw; xx++) {
+            const o = (yy * sw + xx) * 4;
+            const al = src[o + 3];
+            r += src[o] * al; g += src[o + 1] * al; b += src[o + 2] * al; a += al; n++;
+          }
+        }
+        const o = (y * w + x) * 4;
+        if (a > 0) { out[o] = r / a; out[o + 1] = g / a; out[o + 2] = b / a; }
+        out[o + 3] = n ? a / n : 0;
+      }
+    }
+    return out;
+  }
+
+  function enhanceSpriteDetails(pixels, solid, lum, size) {
+    const weights = new Float32Array(solid.length);
+    const adjustedLum = lum.slice();
+    for (let i = 0; i < solid.length; i++) {
+      if (!solid[i]) continue;
+      const x = i % size;
+      let sum = 0, count = 0;
+      // Ignore transparent neighbors so the contrast boost stays inside the silhouette.
+      for (let dx = -1; dx <= 1; dx++) {
+        if (x + dx < 0 || x + dx >= size) continue;
+        for (let dy = -1; dy <= 1; dy++) {
+          const neighbor = i + dy * size + dx;
+          if (neighbor === i || !solid[neighbor]) continue;
+          sum += lum[neighbor];
+          count++;
+        }
+      }
+      const contrast = count ? lum[i] - sum / count : 0;
+      weights[i] = 1;
+      if (Math.abs(contrast) < 8) continue;
+      weights[i] += Math.min(2, Math.abs(contrast) / 16);
+      const offset = i * 4;
+      const boost = Math.max(-22, Math.min(22, contrast * 0.45));
+      for (let c = 0; c < 3; c++) pixels[offset + c] += boost;
+      adjustedLum[i] = 0.299 * pixels[offset] + 0.587 * pixels[offset + 1] + 0.114 * pixels[offset + 2];
+    }
+    lum.set(adjustedLum);
+    return weights;
+  }
+
+  function drawIcon(bitmap, preview, { size, colors, removeBg, outline, ramp = false, detail = false, flip = false }) {
     const work = document.createElement("canvas");
-    const ratio = Math.min(1, 192 / Math.max(bitmap.width, bitmap.height));
+    const ratio = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
     work.width = Math.max(1, Math.round(bitmap.width * ratio));
     work.height = Math.max(1, Math.round(bitmap.height * ratio));
     const source = work.getContext("2d", { willReadFrequently: true });
@@ -44,10 +136,14 @@ const ItemStudio = (() => {
     source.drawImage(bitmap, 0, 0, width, height);
     const image = source.getImageData(0, 0, width, height);
     if (removeBg) removeBackground(image.data, width, height);
+    const srcSolid = new Uint8Array(width * height);
+    for (let i = 0; i < srcSolid.length; i++) srcSolid[i] = image.data[i * 4 + 3] >= 160;
+    keepMainShapes(srcSolid, width, height, detail ? 0.01 : 0.02);
     let left = width, top = height, right = -1, bottom = -1;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        if (image.data[(y * width + x) * 4 + 3] < 128) continue;
+        const index = y * width + x;
+        if (!srcSolid[index]) { image.data[index * 4 + 3] = 0; continue; }
         left = Math.min(left, x);
         top = Math.min(top, y);
         right = Math.max(right, x);
@@ -55,43 +151,289 @@ const ItemStudio = (() => {
       }
     }
     if (right < left) throw new Error("Ảnh kết quả đang trống. Hãy bỏ tách nền hoặc chọn ảnh khác.");
-    source.putImageData(image, 0, 0);
     const cropW = right - left + 1;
     const cropH = bottom - top + 1;
-    const scale = (size - 4) / Math.max(cropW, cropH);
+    const pad = outline ? 2 : 1;
+    // Monsters: body ~3/4 of the frame height like catalog sheets; wide art is limited by width.
+    const scale = ramp || detail
+      ? Math.min(1, (size - pad * 2) / cropW, (size * 0.76) / cropH)
+      : Math.min(1, (size - pad * 2) / Math.max(cropW, cropH));
     const w = Math.max(1, Math.round(cropW * scale));
     const h = Math.max(1, Math.round(cropH * scale));
+    const small = downscale(image.data, width, height, left, top, cropW, cropH, w, h);
+    const ox = Math.floor((size - w) / 2), oy = Math.floor((size - h) / 2);
     preview.width = preview.height = size;
     const ctx = preview.getContext("2d", { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = scale < 1;
-    ctx.drawImage(work, left, top, cropW, cropH, Math.floor((size - w) / 2), Math.floor((size - h) / 2), w, h);
-    const icon = ctx.getImageData(0, 0, size, size);
+    const icon = ctx.createImageData(size, size);
     const pixels = icon.data;
     const solid = new Uint8Array(size * size);
-    for (let i = 0; i < solid.length; i++) solid[i] = pixels[i * 4 + 3] >= 128;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const s = (y * w + x) * 4;
+        if (small[s + 3] < (detail ? 112 : 128)) continue;
+        const index = (y + oy) * size + x + ox;
+        solid[index] = 1;
+        pixels.set([small[s], small[s + 1], small[s + 2], 255], index * 4);
+      }
+    }
+    keepMainShapes(solid, size, size, detail ? 0.01 : 0.04);
+    // Drop single-pixel spurs that read as noise at sprite scale.
+    if (!detail) {
+      for (let index = 0; index < solid.length; index++) {
+        if (!solid[index]) continue;
+        const x = index % size;
+        const n = (x > 0 && solid[index - 1] ? 1 : 0) + (x < size - 1 && solid[index + 1] ? 1 : 0)
+          + (index >= size && solid[index - size] ? 1 : 0) + (index < size * (size - 1) && solid[index + size] ? 1 : 0);
+        if (n <= 1) solid[index] = 0;
+      }
+    }
     if (!solid.includes(1)) throw new Error("Chi tiết quá nhỏ. Hãy thử kích thước lớn hơn hoặc ảnh khác.");
+    // Gentle auto-levels: dark art loses contrast once shrunk, but keep hue/saturation as drawn.
+    const lum = new Float32Array(size * size);
+    const hist = new Uint32Array(256);
+    let total = 0;
+    for (let i = 0; i < solid.length; i++) {
+      if (!solid[i]) continue;
+      const o = i * 4;
+      lum[i] = 0.299 * pixels[o] + 0.587 * pixels[o + 1] + 0.114 * pixels[o + 2];
+      hist[Math.min(255, Math.round(lum[i]))]++;
+      total++;
+    }
+    let lo = 0, hi = 255;
+    for (let acc = 0; lo < 255 && (acc += hist[lo]) < total * 0.02; lo++);
+    for (let acc = 0; hi > 0 && (acc += hist[hi]) < total * 0.02; hi--);
+    const span = Math.max(1, hi - lo);
+    const targetLo = 24, targetHi = Math.max(hi, 200);
+    for (let i = 0; i < solid.length; i++) {
+      if (!solid[i]) continue;
+      const o = i * 4;
+      const t = Math.max(0, Math.min(1, (lum[i] - lo) / span));
+      const leveled = targetLo + Math.pow(t, 0.85) * (targetHi - targetLo);
+      if (detail) {
+        // Lift dark features while retaining the source's color differences.
+        const lift = Math.max(0, (leveled - lum[i]) * 0.55);
+        for (let c = 0; c < 3; c++) pixels[o + c] += lift * (1 - pixels[o + c] / 255);
+      } else {
+        const gain = leveled / Math.max(1, lum[i]);
+        for (let c = 0; c < 3; c++) pixels[o + c] = Math.min(255, pixels[o + c] * gain);
+      }
+      lum[i] = 0.299 * pixels[o] + 0.587 * pixels[o + 1] + 0.114 * pixels[o + 2];
+    }
+    const detailWeights = detail ? enhanceSpriteDetails(pixels, solid, lum, size) : null;
+    // Catalog accents (glowing eyes, runes): vivid + bright pixels survive palette reduction untouched.
+    const accentColor = ramp ? pixels.slice() : null;
+    const accent = new Uint8Array(size * size);
+    if (ramp) {
+      const lums = [];
+      for (let i = 0; i < solid.length; i++) if (solid[i]) lums.push(lum[i]);
+      lums.sort((a, b) => a - b);
+      const bright = lums[Math.floor(lums.length * 0.75)] || 255;
+      for (let i = 0; i < solid.length; i++) {
+        if (!solid[i]) continue;
+        const o = i * 4;
+        const mx = Math.max(pixels[o], pixels[o + 1], pixels[o + 2]), mn = Math.min(pixels[o], pixels[o + 1], pixels[o + 2]);
+        if (mx > 70 && (mx - mn) / mx > 0.4 && lum[i] >= bright * 0.7) accent[i] = 1;
+      }
+    }
+    // Small k-means palette: flat color areas read as shapes; per-channel rounding only made speckle.
+    const idx = [];
+    for (let i = 0; i < solid.length; i++) if (solid[i]) idx.push(i);
+    idx.sort((a, b) => lum[a] - lum[b]);
+    const paletteSize = detail ? (colors >= 32 ? 8 : colors >= 24 ? 14 : 20)
+      : ramp ? (colors >= 32 ? 6 : colors >= 24 ? 8 : 11) : colors >= 32 ? 6 : colors >= 24 ? 9 : 14;
+    const k = detail ? Math.min(paletteSize, idx.length) : paletteSize;
+    const palette = [];
+    for (let j = 0; j < k; j++) {
+      const rank = detail && k > 1
+        ? Math.round(j * (idx.length - 1) / (k - 1))
+        : Math.floor((j + 0.5) * idx.length / k);
+      const o = idx[rank] * 4;
+      palette.push([pixels[o], pixels[o + 1], pixels[o + 2]]);
+    }
+    const assign = new Uint8Array(size * size);
+    for (let iter = 0; iter < 8; iter++) {
+      const sum = palette.map(() => [0, 0, 0, 0]);
+      for (const i of idx) {
+        const o = i * 4;
+        let best = 0, bestD = Infinity;
+        for (let j = 0; j < palette.length; j++) {
+          const p = palette[j];
+          const dr = pixels[o] - p[0], dg = pixels[o + 1] - p[1], db = pixels[o + 2] - p[2];
+          const d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11 + (dr - db) * (dr - db) * 0.15;
+          if (d < bestD) { bestD = d; best = j; }
+        }
+        assign[i] = best;
+        const s = sum[best];
+        const weight = detailWeights ? detailWeights[i] : 1;
+        s[0] += pixels[o] * weight; s[1] += pixels[o + 1] * weight; s[2] += pixels[o + 2] * weight; s[3] += weight;
+      }
+      sum.forEach((s, j) => { if (s[3]) palette[j] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+    }
+    // Majority filter removes texture noise; bright accents (eyes, runes) are kept.
+    const cleaned = assign.slice();
+    const votes = new Uint8Array(k);
+    for (let pass = 0; pass < (ramp ? 2 : 1); pass++) {
+      const source = pass ? cleaned.slice() : assign;
+      for (const i of idx) {
+        if (detailWeights && detailWeights[i] >= 1.75) continue;
+        const x = i % size;
+        votes.fill(0);
+        let n = 0, sumLum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx, j = i + dy * size + dx;
+            if (nx < 0 || nx >= size || j < 0 || j >= solid.length || !solid[j]) continue;
+            votes[source[j]]++;
+            sumLum += lum[j];
+            n++;
+          }
+        }
+        if (n && lum[i] > (sumLum / n) * 1.6 + 20) continue;
+        let top = source[i];
+        for (let j = 0; j < k; j++) if (votes[j] > votes[top]) top = j;
+        if (votes[top] >= 5 && votes[source[i]] <= 1) cleaned[i] = top;
+      }
+    }
+    for (const i of idx) {
+      const p = palette[cleaned[i]];
+      pixels[i * 4] = Math.round(p[0]);
+      pixels[i * 4 + 1] = Math.round(p[1]);
+      pixels[i * 4 + 2] = Math.round(p[2]);
+    }
+    let outlineColor = [12, 10, 16, 255];
+    if (ramp) {
+      // Match the catalog monster look: one dominant hue ramp (cool shadows -> warm highlights),
+      // saturated accents kept, outline is a deep tint of the body hue instead of flat black.
+      const toHsl = ([r, g, b]) => {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+        if (!d) return [0, 0, l];
+        const s = d / (1 - Math.abs(2 * l - 1));
+        const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return [h * 60, s, l];
+      };
+      const toRgb = (h, s, l) => {
+        h = ((h % 360) + 360) % 360;
+        const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+        const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+        return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+      };
+      const counts = new Uint32Array(k);
+      for (const i of idx) counts[cleaned[i]]++;
+      let hx = 0, hy = 0, sw = 0;
+      const hsl = palette.map(toHsl);
+      hsl.forEach(([h, s], j) => {
+        const wgt = counts[j] * s;
+        hx += Math.cos(h * Math.PI / 180) * wgt;
+        hy += Math.sin(h * Math.PI / 180) * wgt;
+        sw += wgt;
+      });
+      const baseHue = sw > 0 ? Math.atan2(hy, hx) * 180 / Math.PI : 260;
+      const order = palette.map((_, j) => j).sort((a, b) => hsl[a][2] - hsl[b][2]);
+      const remapped = palette.slice();
+      order.forEach((j, rank) => {
+        const [h, s] = hsl[j];
+        const hueGap = Math.abs(((h - baseHue + 540) % 360) - 180);
+        const t = order.length > 1 ? rank / (order.length - 1) : 0.5;
+        if (s > 0.45 && hueGap > 40 && counts[j] < idx.length * 0.12) {
+          remapped[j] = toRgb(h, Math.min(1, s * 1.15), Math.max(0.45, Math.min(0.7, hsl[j][2])));
+          return;
+        }
+        // Keep each color's own hue (nudged toward the body hue), spread shades from deep shadow to bright highlight.
+        const gap = ((h - baseHue + 540) % 360) - 180;
+        const sat = Math.min(0.75, Math.max(0.25, s * 1.2));
+        remapped[j] = toRgb(baseHue + gap * 0.7 + (t - 0.5) * -24, sat, 0.15 + Math.pow(t, 1.15) * (t > 0.85 ? 0.62 : 0.5));
+      });
+      for (const i of idx) {
+        const p = remapped[cleaned[i]];
+        pixels.set([Math.round(p[0]), Math.round(p[1]), Math.round(p[2])], i * 4);
+      }
+      // Top-lit volume like hand-made sprites: light the upper rim, keep accents vivid.
+      const lit = pixels.slice();
+      for (const i of idx) {
+        const o = i * 4;
+        if (accent[i]) {
+          for (let c = 0; c < 3; c++) pixels[o + c] = Math.min(255, accentColor[o + c] * 1.25 + 20);
+          continue;
+        }
+        const up = i >= size ? solid[i - size] : 0;
+        const up2 = i >= size * 2 ? solid[i - size * 2] : 0;
+        if (!up || !up2) for (let c = 0; c < 3; c++) pixels[o + c] = Math.min(255, lit[o + c] * 1.35 + 18);
+      }
+      const deep = toRgb(baseHue + 18, 0.45, 0.07);
+      outlineColor = [Math.round(deep[0]), Math.round(deep[1]), Math.round(deep[2]), 255];
+    }
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const index = y * size + x;
         const offset = index * 4;
         if (solid[index]) {
-          for (let c = 0; c < 3; c++) pixels[offset + c] = Math.round(pixels[offset + c] / colors) * colors;
           pixels[offset + 3] = 255;
+          // Shade the lower/right rim for depth.
+          if (outline && !detail && ((y < size - 1 && !solid[index + size]) || (x < size - 1 && !solid[index + 1]))) {
+            for (let c = 0; c < 3; c++) pixels[offset + c] = Math.round(pixels[offset + c] * 0.78);
+          }
         } else if (outline && ((x > 0 && solid[index - 1]) || (x < size - 1 && solid[index + 1])
           || (y > 0 && solid[index - size]) || (y < size - 1 && solid[index + size]))) {
-          pixels.set([27, 22, 32, 255], offset);
+          pixels.set(outlineColor, offset);
         } else {
           pixels[offset + 3] = 0;
         }
       }
     }
     ctx.putImageData(icon, 0, 0);
-    return preview.toDataURL("image/png");
+    if (flip) {
+      const copy = document.createElement("canvas");
+      copy.width = copy.height = size;
+      copy.getContext("2d").drawImage(preview, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.scale(-1, 1);
+      ctx.drawImage(copy, -size, 0);
+      ctx.restore();
+    }
   }
 
-  function validatePngPayloadSize(dataUrl, size) {
+  // Same layout as catalog monster sheets: 4x4 cells of 64 px, rows idle/walk/attack/hit, facing right.
+  const MONSTER_FRAME_SIZE = 64;
+  const MONSTER_SHEET_ANIMATION = Object.freeze({ kind: "grid", cols: 4, rows: 4, width: 22, height: 22 });
+  function buildMonsterSheet(frame, sheet) {
+    const cell = frame.width;
+    sheet.width = sheet.height = cell * 4;
+    const ctx = sheet.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, sheet.width, sheet.height);
+    const legTop = Math.round(cell * 0.62);
+    // Each pose: whole-body offset (dx, dy), leg-strip shift (legs), tint overlay.
+    const rows = [
+      [{ dy: 0 }, { dy: -1 }, { dy: -1 }, { dy: 0 }],
+      [{ dy: 0, legs: 1 }, { dy: -1, legs: 0 }, { dy: 0, legs: -1 }, { dy: -1, legs: 0 }],
+      [{ dx: -2, dy: 0 }, { dx: -3, dy: -1 }, { dx: 4, dy: -1 }, { dx: 2, dy: 0 }],
+      [{ dx: -2, tint: "rgba(255,255,255,0.35)" }, { dx: -3, tint: "rgba(255,60,48,0.45)" }, { dx: -1, tint: "rgba(255,60,48,0.2)" }, { dx: 0 }],
+    ];
+    const pose = document.createElement("canvas");
+    pose.width = pose.height = cell;
+    const pctx = pose.getContext("2d");
+    pctx.imageSmoothingEnabled = false;
+    rows.forEach((row, r) => row.forEach(({ dx = 0, dy = 0, legs = 0, tint }, c) => {
+      pctx.globalCompositeOperation = "source-over";
+      pctx.clearRect(0, 0, cell, cell);
+      pctx.drawImage(frame, 0, 0, cell, legTop, dx, dy, cell, legTop);
+      pctx.drawImage(frame, 0, legTop, cell, cell - legTop, dx + legs, legTop + dy, cell, cell - legTop);
+      if (tint) {
+        pctx.globalCompositeOperation = "source-atop";
+        pctx.fillStyle = tint;
+        pctx.fillRect(0, 0, cell, cell);
+      }
+      ctx.drawImage(pose, c * cell, r * cell);
+    }));
+    return sheet.toDataURL("image/png");
+  }
+
+  function validatePngPayloadSize(dataUrl, size, limit = 24000) {
     if (!dataUrl) return dataUrl;
-    if (dataUrl.length > 24000) {
+    if (dataUrl.length > limit) {
       throw new Error(`Ảnh ${size}×${size} (${dataUrl.length} ký tự) vượt giới hạn 24.000 ký tự. Hãy chọn kích thước 32×32 hoặc ít màu hơn.`);
     }
     return dataUrl;
@@ -123,10 +465,12 @@ const ItemStudio = (() => {
     return bitmap;
   }
 
-  function mountImage(form, { onChange, pngOnly = false, enableSparklePreview = false }) {
+  function mountImage(form, { onChange, pngOnly = false, enableSparklePreview = false, monsterStyle = false }) {
     const fields = form.elements;
     const preview = form.querySelector("canvas");
     const artStatus = form.querySelector("[data-art-status]");
+    const monsterView = monsterStyle ? fields.namedItem("monsterView") : null;
+    const monsterViewLabel = monsterView?.closest("label");
     const bakeCanvas = document.createElement("canvas");
     let bitmap = null;
     let bakedImg = "";
@@ -141,6 +485,15 @@ const ItemStudio = (() => {
     }
 
     function paintPreviewFrame(nowMs = performance.now()) {
+      if (monsterView && bitmap && bakedImg) {
+        const wholeSheet = monsterView.value === "sheet";
+        const size = wholeSheet ? bakeCanvas.width : MONSTER_FRAME_SIZE;
+        preview.width = preview.height = size;
+        const ctx = preview.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bakeCanvas, 0, 0, size, size, 0, 0, size, size);
+        return;
+      }
       const ctx = preview.getContext("2d");
       ctx.clearRect(0, 0, preview.width, preview.height);
       if (!bakedImg || !bakeCanvas.width) return;
@@ -206,17 +559,22 @@ const ItemStudio = (() => {
       preview.getContext("2d").clearRect(0, 0, preview.width, preview.height);
       if (bitmap) {
         try {
-          const size = Number(fields.size.value);
-          const rawUrl = drawIcon(bitmap, bakeCanvas, {
+          const size = monsterStyle ? MONSTER_FRAME_SIZE : Number(fields.size.value);
+          const target = monsterStyle ? document.createElement("canvas") : bakeCanvas;
+          const catalogStyle = monsterStyle && fields.namedItem("monsterArtStyle")?.value === "catalog";
+          drawIcon(bitmap, target, {
             size, colors: Number(fields.colors.value), removeBg: fields.removeBg.checked, outline: fields.outline.checked,
+            ramp: catalogStyle, detail: monsterStyle && !catalogStyle, flip: monsterStyle && Boolean(fields.faceRight?.checked),
           });
-          bakedImg = validatePngPayloadSize(rawUrl, size);
-          preview.width = preview.height = enableSparklePreview ? Math.max(96, size * 2) : size;
+          bakedImg = monsterStyle
+            ? validatePngPayloadSize(buildMonsterSheet(target, bakeCanvas), 256, 220000)
+            : validatePngPayloadSize(target.toDataURL("image/png"), size);
+          preview.width = preview.height = monsterStyle ? 256 : enableSparklePreview ? Math.max(96, size * 2) : size;
           paintPreviewFrame(performance.now());
           const sparkleLabel = enableSparklePreview && fields?.sparklePreset?.value !== "NONE"
             ? ` · lấp lánh 2D (${fields.sparklePreset.value})`
             : "";
-          artStatus.textContent = `${pngOnly ? "Sprite" : "Icon"} PNG · ${size} × ${size} px (${Math.round(bakedImg.length / 1024)} KB)${sparkleLabel}`;
+          artStatus.textContent = monsterStyle ? `Sheet 4×4 (đứng/đi/đánh/bị đánh) · 256 × 256 px, khung ${size} px (${Math.round(bakedImg.length / 1024)} KB)` : `${pngOnly ? "Sprite" : "Icon"} PNG · ${size} × ${size} px (${Math.round(bakedImg.length / 1024)} KB)${sparkleLabel}`;
           syncAnimLoop();
         } catch (error) {
           bakedImg = "";
@@ -224,6 +582,7 @@ const ItemStudio = (() => {
           artStatus.textContent = error.message;
         }
       }
+      if (monsterViewLabel) monsterViewLabel.hidden = !bakedImg;
       onChange(bakedImg);
     }
 
@@ -244,7 +603,12 @@ const ItemStudio = (() => {
         if (request === version) artStatus.textContent = error.message;
       }
     });
-    for (const key of ["size", "colors", "removeBg", "outline"]) fields.namedItem(key).addEventListener("change", refreshPreview);
+    for (const key of ["size", "colors", "removeBg", "outline", "faceRight", "monsterArtStyle"]) {
+      fields.namedItem(key)?.addEventListener("change", () => {
+        if (bitmap || !monsterStyle) refreshPreview();
+      });
+    }
+    monsterView?.addEventListener("change", () => paintPreviewFrame());
     if (enableSparklePreview) {
       for (const key of ["sparklePreset", "sparkleColor", "sparkleIntensity", "rarity", "linhCan", "hasLuck"]) {
         fields.namedItem(key)?.addEventListener("change", () => {
@@ -269,6 +633,7 @@ const ItemStudio = (() => {
       bitmap = null;
       fields.source.value = "";
       bakedImg = url || "";
+      if (monsterViewLabel) monsterViewLabel.hidden = true;
       if (!bakedImg) {
         bakeCanvas.width = 0;
         bakeCanvas.height = 0;
@@ -567,5 +932,5 @@ const ItemStudio = (() => {
     return { loadRecord, resetToCreate, isEditing: () => Boolean(editingId) };
   }
 
-  return { mount, mountImage, sparkleFromForm, validatePngPayloadSize };
+  return { mount, mountImage, sparkleFromForm, validatePngPayloadSize, MONSTER_SHEET_ANIMATION };
 })();

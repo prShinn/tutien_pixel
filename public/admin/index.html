@@ -6,7 +6,7 @@
     <title>Thiên Địa Đồ · Admin</title>
     <link rel="stylesheet" href="/admin/admin.css?v=10" />
     <link rel="stylesheet" href="/admin/admin-auth.css?v=3" />
-    <link rel="stylesheet" href="/admin/item-studio.css?v=6" />
+    <link rel="stylesheet" href="/admin/item-studio.css?v=7" />
   </head>
   <body>
     <dialog id="admin-auth-dialog" class="admin-auth-dialog" aria-labelledby="admin-auth-title">
@@ -215,11 +215,13 @@
             <section class="panel item-studio-panel" aria-labelledby="monster-art-heading">
               <h2 id="monster-art-heading">1. Tạo sprite pixel</h2>
               <label>Ảnh nguồn <small>PNG, tối đa 8 MB. Ảnh nền trong suốt cho kết quả tốt nhất.</small><input name="source" type="file" accept="image/png,.png" required /></label>
-              <div class="item-studio-preview"><canvas width="48" height="48" role="img" aria-label="Xem trước sprite quái vật"></canvas></div>
+              <div class="item-studio-preview monster-studio-preview"><canvas width="64" height="64" role="img" aria-label="Xem trước sprite quái vật"></canvas></div>
               <p data-art-status role="status">Chọn ảnh để xem trước sprite.</p>
               <div class="item-studio-fields">
-                <label>Kích thước<select name="size"><option value="32">32 × 32</option><option value="48" selected>48 × 48</option><option value="64">64 × 64</option></select></label>
+                <input type="hidden" name="size" value="64" /><label class="item-studio-check"><input name="faceRight" type="checkbox" checked /> Quay mặt sang phải (lật ảnh gốc quay trái)</label>
+                <label>Kiểu chuyển ảnh<select name="monsterArtStyle"><option value="detail" selected>Giữ đường nét</option><option value="catalog">Kiểu catalog</option></select></label>
                 <label>Chi tiết màu<select name="colors"><option value="32">Ít màu</option><option value="24" selected>Cân bằng</option><option value="12">Giữ nhiều màu</option></select></label>
+                <label hidden>Xem trước<select name="monsterView"><option value="frame" selected>Một khung phóng lớn</option><option value="sheet">Toàn bộ sheet 4 × 4</option></select></label>
                 <label class="item-studio-check"><input name="removeBg" type="checkbox" checked /> Tách nền đồng màu</label>
                 <label class="item-studio-check"><input name="outline" type="checkbox" checked /> Viền pixel</label>
               </div>
@@ -570,10 +572,10 @@
     <script src="/admin/admin-auth.js?v=2"></script>
     <script src="/js/visual-effects.js?v=2"></script>
     <script src="/js/item-fx.js?v=1"></script>
-    <script src="/js/skill-vfx.js?v=20"></script>
+    <script src="/js/skill-vfx.js?v=32"></script>
     <script src="/admin/content-utils.js?v=10"></script>
     <script src="/admin/content-manager.js?v=10"></script>
-    <script src="/admin/item-studio.js?v=11"></script>
+    <script src="/admin/item-studio.js?v=12"></script>
     <script src="/admin/monster-studio.js?v=11"></script>
     <script src="/admin/admin-editors.js?v=10"></script>
     <script src="/admin/admin.js?v=30"></script>

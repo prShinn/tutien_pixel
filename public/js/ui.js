@@ -416,9 +416,9 @@ const UI = {
       st.style.color = Linh_CAN[p.linhCan]?.color || "#aaa";
     }
 
-    const role = Combat.getRole();
-    const roleEl = document.getElementById("ui-role");
-    if (roleEl) {
+    const role = professionOf(p.profession) || { name: "Chưa có nghề", color: "#aaaaaa" };
+    for (const roleEl of [document.getElementById("ui-role"), document.getElementById("ui-profile-role")]) {
+      if (!roleEl) continue;
       roleEl.textContent = role.name;
       roleEl.style.color = role.color;
       roleEl.style.textShadow = `0 0 8px ${role.color}88`;
@@ -760,11 +760,13 @@ const UI = {
         el.onmouseenter = (e) => this.showTip(it, e);
         el.onmousemove = (e) => this.moveTip(e);
         el.onmouseleave = () => this.hideTip();
+        if (typeof Shop !== "undefined" && Shop.trayOpen) Shop.bindTraySource(el, i);
       } else {
         el.textContent = "";
       }
       grid.appendChild(el);
     }
+    if (typeof Shop !== "undefined") Shop.renderTray();
     const selected = GameData.itemWithCurrentDetails(S.inventory[this.selectedInventoryIndex]);
     const detail = document.getElementById("inv-detail");
     if (detail) {
@@ -857,6 +859,18 @@ const UI = {
     button.title = isEnabled ? "Tắt tự nhặt vật phẩm gần" : "Bật tự nhặt vật phẩm gần";
     button.classList.toggle("active", isEnabled);
     if (state) state.textContent = isEnabled ? "Nhặt: BẬT" : "Nhặt: TẮT";
+  },
+
+  updateAutoHealToggle(enabled) {
+    const button = document.getElementById("btn-auto-heal");
+    const state = document.getElementById("auto-heal-state");
+    if (!button) return;
+    const isEnabled = Boolean(enabled);
+    button.setAttribute("aria-pressed", String(isEnabled));
+    button.setAttribute("aria-label", `Tự hồi máu khi HP dưới 50%: đang ${isEnabled ? "bật" : "tắt"}`);
+    button.title = isEnabled ? "Tắt tự dùng thuốc hồi HP" : "Bật tự dùng thuốc hồi HP khi HP dưới 50%";
+    button.classList.toggle("active", isEnabled);
+    if (state) state.textContent = isEnabled ? "Máu: BẬT" : "Máu: TẮT";
   },
 
   initializeBuffEffectsToggle() {
@@ -1078,6 +1092,65 @@ const UI = {
       try { localStorage.setItem("tutien.hud-layout.v1", isCompact ? "compact" : "expanded"); } catch { }
     }
     return isCompact;
+  },
+
+  // Hộp thoại trong game, thay cho confirm()/alert() của trình duyệt. Trả Promise<boolean>.
+  // <dialog> tự giữ focus, đóng bằng Esc và luôn nằm trên mọi bảng đang mở.
+  openDialog({ title = "Thông báo", message = "", rows = [], total = "", confirmText = "Đồng ý", cancelText = "", danger = false } = {}) {
+    if (document.querySelector("dialog.game-dialog[open]")) return Promise.resolve(false);
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const dialog = make("dialog", danger ? "game-dialog danger" : "game-dialog");
+    const heading = make("h3", "game-dialog-title", title);
+    heading.id = "game-dialog-title";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    const body = make("div", "game-dialog-body");
+    if (message) body.appendChild(make("p", "", message));
+    if (rows.length) {
+      const list = make("ul", "game-dialog-list");
+      for (const row of rows) {
+        const line = make("li");
+        line.append(make("span", "", row.label), make("b", "", row.value || ""));
+        list.appendChild(line);
+      }
+      body.appendChild(list);
+    }
+    if (total) body.appendChild(make("div", "game-dialog-total", total));
+    const actions = make("div", "game-dialog-actions");
+    const cancel = cancelText ? make("button", "sbtn", cancelText) : null;
+    const accept = make("button", "sbtn game-dialog-accept", confirmText);
+    for (const button of [cancel, accept]) {
+      if (!button) continue;
+      button.type = "button";
+      actions.appendChild(button);
+    }
+    dialog.append(heading, body, actions);
+
+    return new Promise((resolve) => {
+      let answer = false;
+      cancel?.addEventListener("click", () => dialog.close());
+      accept.addEventListener("click", () => { answer = true; dialog.close(); });
+      dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); }); // bấm ra ngoài = hủy
+      dialog.addEventListener("keydown", (event) => event.stopPropagation()); // không lọt phím tắt vào game
+      dialog.addEventListener("close", () => { dialog.remove(); resolve(answer); }, { once: true });
+      this.hideTip?.();
+      if (typeof Input !== "undefined") Input.stopMovement?.();
+      document.body.appendChild(dialog);
+      dialog.showModal();
+      (cancel || accept).focus(); // thao tác không hoàn tác thì Enter mặc định là Hủy
+    });
+  },
+
+  askConfirm(options) {
+    return this.openDialog({ cancelText: "Hủy", ...options });
+  },
+
+  showAlert(message, title = "Thông báo") {
+    return this.openDialog({ title, message, confirmText: "Đã hiểu" });
   },
 
   notify(message, type = "info") {

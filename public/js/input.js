@@ -185,19 +185,38 @@ const Input = {
       : CFG.DS;
     const wx = (e.clientX - r.left) / displayScale + S.cam.x;
     const wy = (e.clientY - r.top) / displayScale + S.cam.y;
+    let selectedDrop = null;
+    let dropDistance = 22;
     for (const drop of S.groundItems || []) {
       const dx = Number(drop.x || 0) * CFG.TS + CFG.TS / 2;
       const dy = Number(drop.y || 0) * CFG.TS + CFG.TS / 2;
-      if (dist(dx, dy, wx, wy) < 22) {
-        World.clearPendingNpcInteraction?.();
-        if (S.player) {
-          World.cancelPlayerMove(S.player);
-          S.player.combatMove = false;
-        }
-        if (socket?.connected || (typeof MockBackend !== "undefined" && MockBackend?.enabled)) Net.pickupLoot(drop.id);
-        else UI.log("Cần kết nối máy chủ để nhặt vật phẩm.", "system");
-        return;
+      const distance = dist(dx, dy, wx, wy);
+      if (distance < dropDistance) {
+        selectedDrop = drop;
+        dropDistance = distance;
       }
+    }
+    if (selectedDrop) {
+      World.clearPendingNpcInteraction?.();
+      if (S.player) {
+        World.cancelPlayerMove(S.player);
+        S.player.combatMove = false;
+      }
+      void Net.pickupLoot(selectedDrop.id);
+      return;
+    }
+    // PvP: click another player when either side is in Tàn sát; server enforces map safety and range.
+    for (const p of S.players?.values?.() || []) {
+      if (!(Number(p.hp) > 0) || dist(p.px, p.py, wx, wy) >= 20) continue;
+      if (S.pkMode !== "TAN_SAT" && p.pkMode !== "TAN_SAT") continue;
+      World.clearPendingNpcInteraction?.();
+      if (S.player && Combat.canReachWithBasic(S.player, p)) {
+        World.cancelPlayerMove(S.player);
+        Combat.attackPlayer(p);
+      } else if (S.player && !World.planPlayerMove(S.player, p.px / CFG.TS, p.py / CFG.TS)) {
+        UI.notify("Không tìm được đường đến người chơi này.", "warning");
+      }
+      return;
     }
     for (const m of S.monsters) {
       if (!m.dead && dist(m.px, m.py, wx, wy) < 26) {

@@ -31,6 +31,19 @@ const Combat = {
     return !["staff", "spear", "bow", "crossbow"].includes(style) || this.hasClearShot(player, target);
   },
 
+  // Cầm vũ khí tầm xa: kỹ năng tấn công bắn xa ít nhất bằng đòn thường. Phải khớp skillRange ở BE.
+  skillRange(skill, player = S.player) {
+    const base = Math.max(1, Number(skill?.range || 5)) * CFG.SKILL_RANGE_SCALE;
+    const ranged = ["staff", "bow", "crossbow"].includes(player?.equipment?.weapon?.basicAttack?.style);
+    return ranged ? Math.max(base, this.basicRange(player)) : base;
+  },
+
+  // Khớp BE: cầm vũ khí xa thì kỹ năng cũng cần đường bắn thông thoáng.
+  skillNeedsSight(skill, player = S.player) {
+    return Boolean(skill?.requiresLineOfSight)
+      || ["staff", "bow", "crossbow"].includes(player?.equipment?.weapon?.basicAttack?.style);
+  },
+
   basicRange(player = S.player) {
     const range = player?.equipment?.weapon?.basicAttack?.range;
     return Number.isFinite(range) && range > 0
@@ -151,6 +164,49 @@ const Combat = {
       extra += Number(S.player.equipment.weapon.critMultiplier || 0);
     }
     return extra;
+  },
+
+  updatePkButton() {
+    const btn = document.getElementById("btn-pk-mode");
+    if (!btn) return;
+    const slaughter = S.pkMode === "TAN_SAT";
+    const lockMin = slaughter ? Math.ceil(Math.max(0, Number(S.pkLockedUntil || 0) - Date.now()) / 60000) : 0;
+    btn.dataset.mode = slaughter ? "TAN_SAT" : "TU_LUYEN";
+    btn.textContent = slaughter ? `⚔ Tàn sát${lockMin > 0 ? ` · ${lockMin}p` : ""}` : "🕊 Tu luyện";
+    // Refresh the countdown once a minute while locked; one timer only.
+    clearTimeout(Combat._pkTimer);
+    if (lockMin > 0) Combat._pkTimer = setTimeout(() => Combat.updatePkButton(), 30000);
+  },
+
+  async togglePkMode() {
+    if (!socket?.connected || !Net._isOnline) return UI.notify?.("Cần kết nối máy chủ để đổi chế độ PK.", "warning");
+    const mode = S.pkMode === "TAN_SAT" ? "TU_LUYEN" : "TAN_SAT";
+    const res = await Net.command("player.pk_mode", { mode });
+    if (!res?.ok) {
+      if (res?.error?.code === "PK_MODE_LOCKED") UI.notify?.(res.error.message, "warning");
+      return;
+    }
+    S.pkMode = res.result?.pkMode || mode;
+    S.pkLockedUntil = Number(res.result?.pkLockedUntil || 0);
+    Combat.updatePkButton();
+    UI.log(S.pkMode === "TAN_SAT" ? "⚔ Đã bật Tàn sát: có thể đánh mọi người và bị mọi người đánh (trừ trong thành)." : "🕊 Đã về Tu luyện: chỉ người đang Tàn sát mới đánh được mình.", "system");
+  },
+
+  // PvP: server decides map safety, flags, range and damage; client only animates and sends the intent.
+  attackPlayer(p) {
+    if (!socket?.connected || !Net._isOnline || !p || !S.player) return;
+    if (S.player.dead || S.atkCd > 0 || S.combatGcd > 0 || S.combatPending || !(Number(p.hp) > 0)) return;
+    if (S.pkMode !== "TAN_SAT" && p.pkMode !== "TAN_SAT") {
+      UI.notify?.("Bật chế độ Tàn sát để tấn công người đang Tu luyện.", "warning");
+      return;
+    }
+    S.player.animStartedAt = Date.now();
+    S.player.animState = "attack";
+    S.player.animUntil = S.player.animStartedAt + 360;
+    S.player.direction = p.px < S.player.px ? "left" : "right";
+    if (typeof Sound !== "undefined") Sound.play("attack");
+    S.combatPending = true;
+    Net.command("combat.attack", { targetId: p.id, targetType: "player", mapCode: S.mapCode });
   },
 
   attack(m) {

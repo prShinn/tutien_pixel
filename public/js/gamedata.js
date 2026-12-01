@@ -259,6 +259,7 @@ const GameData = {
 				damageType,                          // "PHYS" | "MAGIC"
 				satThuong: sk.satThuong ?? 1,        // hệ số nhân sát thương
 				mpCost: sk.mpTieuHao ?? sk.mpCost ?? 0,
+				mpPct: Number(sk.mpPct) || 0,
 				cd: (sk.hoiChieu ?? sk.cd ?? 60) * 60, // BE gửi giây → đổi sang ticks (60fps)
 				range: sk.range ?? sk.tamDanh ?? 5,
 				aoe: (sk.dienRong ?? sk.aoeR ?? 0) > 0 || sk.aoe || false,

@@ -72,6 +72,7 @@ const API = Object.freeze({
       power: "/api/player/power", walletLedger: "/api/player/wallet/ledger", update: (id) => `/api/player/${encodeURIComponent(id)}`,
       allocateStats: "/api/player/stats/allocate", chooseProfession: "/api/player/profession", respawn: "/api/player/respawn", absorb: "/api/player/cultivation/absorb", breakthrough: "/api/player/cultivation/breakthrough",
       useItem: "/api/player/inventory/use", buy: "/api/player/shop/buy", sell: "/api/player/shop/sell",
+      sellBatch: "/api/player/shop/sell-batch", sortInventory: "/api/player/inventory/sort",
       learnSkill: "/api/player/skills/learn", equipSkills: "/api/player/skills/equip", equipItem: "/api/player/equipment/equip", unequipItem: "/api/player/equipment/unequip",
     },
     shop: {

@@ -36,6 +36,7 @@ function mountMonsterStudio(options, maybeSaveMonster) {
 
   const imageControl = ItemStudio.mountImage(form, {
     pngOnly: true,
+    monsterStyle: true,
     onChange(url) {
       img = url;
       if (download) {
@@ -205,6 +206,8 @@ function mountMonsterStudio(options, maybeSaveMonster) {
       code,
       name,
       img: monsterImage,
+      // New studio art is a 4x4 sheet like catalog monsters; untouched edits keep the stored animation.
+      ...(img ? { animation: { ...ItemStudio.MONSTER_SHEET_ANIMATION } } : editingRecord?.animation ? { animation: editingRecord.animation } : {}),
       type: typeVal,
       linhCan,
       nguHanh: [linhCan],

@@ -46,6 +46,85 @@ const Inventory = {
     UI.update();
   },
 
+  // Sắp xếp túi theo nhóm/phẩm chất; server ghi lại vị trí ô vào MySQL.
+  async sort() {
+    if (!authToken) return UI.notify("Hãy đăng nhập BE.", "warning");
+    const btn = document.getElementById("inv-sort-btn");
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      const result = await Net.mutate("POST", API.PATHS.player.sortInventory, {});
+      if (!result?.player) return UI.notify(result?.error || result?.message || "Không thể sắp xếp túi đồ.", "error");
+      Net.applyPlayerSnapshot(result.player, { render: false });
+      UI.selectedInventoryIndex = -1;
+      this.selectedIndex = -1;
+      UI.buildInv(); UI.update();
+      UI.notify(result.result?.moved ? "Đã sắp xếp túi đồ." : "Túi đồ đã gọn gàng.", "success");
+    } catch (error) {
+      UI.notify(error.message || "Không thể sắp xếp túi đồ.", "error");
+    } finally {
+      setTimeout(() => { if (btn) btn.disabled = false; }, 800); // chống bấm liên tục ghi DB
+    }
+  },
+
+  // Tự hồi máu: HP < 50% thì dùng thuốc hồi HP có trong túi qua API thật (cách nhau ≥ 3s để không spam DB).
+  // Bật/tắt là tiện ích theo trình duyệt (localStorage); máy chủ vẫn quyết định lượng hồi.
+  AUTO_HEAL_KEY: "tutien.autoHeal",
+  AUTO_HEAL_PCT: 0.5,
+  _autoHealElapsed: 0,
+  _autoHealNextAt: 0,
+  _autoHealWarnAt: 0,
+  _autoHealBusy: false,
+
+  autoHealEnabled() {
+    if (this._autoHeal === undefined) {
+      try { this._autoHeal = localStorage.getItem(this.AUTO_HEAL_KEY) !== "0"; } catch { this._autoHeal = true; }
+    }
+    return this._autoHeal;
+  },
+
+  toggleAutoHeal() {
+    this._autoHeal = !this.autoHealEnabled();
+    try { localStorage.setItem(this.AUTO_HEAL_KEY, this._autoHeal ? "1" : "0"); } catch { /* chỉ là tiện ích */ }
+    UI.updateAutoHealToggle?.(this._autoHeal);
+    UI.notify(this._autoHeal ? `Tự hồi máu đã bật (HP < ${Math.round(this.AUTO_HEAL_PCT * 100)}%).` : "Tự hồi máu đã tắt.", this._autoHeal ? "success" : "info");
+  },
+
+  // Chọn viên nhỏ nhất đủ bù lượng HP thiếu; nếu không viên nào đủ thì lấy viên hồi nhiều nhất.
+  pickHealPotion(missing) {
+    let best = -1, bestHeal = 0;
+    S.inventory.forEach((entry, idx) => {
+      const item = GameData.itemWithCurrentDetails(entry);
+      const heal = Number(item?.healHp) || 0;
+      if (heal <= 0 || String(item.type || item.loai || "").toUpperCase() === "EQUIPMENT") return;
+      const better = best < 0
+        || (heal >= missing ? (bestHeal < missing || heal < bestHeal) : (bestHeal < missing && heal > bestHeal));
+      if (better) { best = idx; bestHeal = heal; }
+    });
+    return best;
+  },
+
+  tickAutoHeal(dt) {
+    this._autoHealElapsed += Math.max(0, Number(dt) || 0);
+    if (this._autoHealElapsed < 250) return;
+    this._autoHealElapsed = 0;
+    const p = S.player;
+    if (!authToken || !p || p.dead || this._autoHealBusy || !this.autoHealEnabled() || Date.now() < this._autoHealNextAt) return;
+    const maxHp = Number(p.maxHp) || 0, hp = Number(p.hp) || 0;
+    if (!maxHp || hp <= 0 || hp >= maxHp * this.AUTO_HEAL_PCT) return;
+    const idx = this.pickHealPotion(maxHp - hp);
+    if (idx < 0) {
+      if (Date.now() >= this._autoHealWarnAt) {
+        this._autoHealWarnAt = Date.now() + 30000;
+        UI.notify("Tự hồi máu: trong túi không còn thuốc hồi HP.", "warning");
+      }
+      return;
+    }
+    this._autoHealBusy = true;
+    this._autoHealNextAt = Date.now() + 3000;
+    Promise.resolve(this.use(idx)).catch(() => {}).finally(() => { this._autoHealBusy = false; });
+  },
+
   async use(idx) {
     if (!authToken) return UI.notify("Hãy đăng nhập BE.", "warning");
     const entry = S.inventory[idx];
@@ -71,6 +150,22 @@ const Inventory = {
       UI.update();
       if (typeof Sound !== "undefined") Sound.play("click");
       void Net.command("world.resync");
+      return;
+    }
+    // Linh thạch: dùng một lần là hấp thụ cả chồng (không phải bấm từng viên).
+    if (authToken && Cultivation.isStone(entry) && !Cultivation._absorbPending) {
+      Cultivation._absorbPending = true;
+      try {
+        const absorbed = await Cultivation.absorbStack(entry);
+        UI.notify(`Hấp thu ${absorbed.count} viên ${absorbed.name} → Tu vi +${absorbed.amount.toLocaleString("vi-VN")}`, "success");
+        if (typeof Sound !== "undefined") Sound.play("item");
+      } catch (error) {
+        UI.notify(error.message || "Không thể hấp thụ tu vi.", "error");
+      } finally {
+        Cultivation._absorbPending = false;
+        UI.buildInv();
+        UI.update();
+      }
       return;
     }
     if (authToken) {

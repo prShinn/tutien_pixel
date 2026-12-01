@@ -236,7 +236,7 @@ const Monster = {
     if (!p || p.dead || Number(p.hp) <= 0) return;
     const weakenEff = m.statusEffects?.find((e) => e.type === "weaken");
     const weakenMult = weakenEff ? weakenEff.value : 1;
-    const derived = deriveCombatStats(p.stats, p.equipment);
+    const derived = deriveCombatStats(p.stats, p.equipment, p.profession);
     const threat = monsterPressure(p, m, derived);
     if (Math.random() < Math.min(0.32, Combat.evasion() + Math.max(0, threat) * 0.16)) {
       Monster.playAttack(m, p, { miss: true });

@@ -338,7 +338,7 @@ const Render = {
       : { x: entity.px, y: entity.py };
     const positionForCaster = (actor) => actor === p ? localPosition : interpolated(actor);
     // Cast preparation and self support render beneath actors.
-    if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "behind", positionForCaster);
+    if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "behind", positionForCaster, ds);
     const drawables = [];
     let drawOrder = 0;
     for (const drop of S.groundItems || []) {
@@ -374,7 +374,7 @@ const Render = {
     Render.sortDrawables(drawables);
     for (const drawable of drawables) drawable.draw();
     Render.drawCombatFx(cx, cy);
-    if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "front", positionForCaster);
+    if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "front", positionForCaster, ds);
 
     // KPAH Name Tags & HP Bar
     ctx.font = "bold 6px monospace";
@@ -384,7 +384,7 @@ const Render = {
     // Vẽ tên người chơi
     const playerLabelY = localPosition.y - cy - CFG.ACTOR_H - 7;
     ctx.strokeStyle = "#000"; ctx.strokeText(p.name, localPosition.x - cx, playerLabelY);
-    ctx.fillStyle = tint; ctx.fillText(p.name, localPosition.x - cx, playerLabelY);
+    ctx.fillStyle = S.pkMode === "TAN_SAT" ? "#ff5a4e" : tint; ctx.fillText(p.name, localPosition.x - cx, playerLabelY);
 
     // Vẽ thanh máu mini cho người chơi
     const pw = CFG.ACTOR_W;
@@ -632,9 +632,21 @@ const Render = {
     return (this.walkCycle(actor) % 4) * (Math.PI / 2);
   },
 
+  _weaponStyles: new WeakMap(),
+  _weaponKinds: Object.freeze({
+    sword: "sword", blade: "saber", saber: "saber", spear: "spear", staff: "staff",
+    rod: "staff", wand: "wand", book: "book", bow: "bow", crossbow: "crossbow", hammer: "heavy", mace: "heavy",
+    club: "heavy", fist: "fist",
+  }),
+
   weaponAttackStyle(actor) {
     const weapon = actor?.equipment?.weapon;
-    if (!weapon) return "fist";
+    // No weapon equipped: hold the profession's symbolic weapon (visual only, damage stays server-side).
+    if (!weapon || typeof weapon !== "object") return { MELEE: "sword", ARCHER: "bow", MAGE: "staff" }[actor?.profession] || "fist";
+    const kind = String(weapon.weaponKind || weapon.basicAttack?.style || "").toLowerCase();
+    if (Object.hasOwn(this._weaponKinds, kind)) return this._weaponKinds[kind];
+    const cached = this._weaponStyles.get(weapon);
+    if (cached) return cached;
     const normalize = (value) => String(value || "")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
@@ -643,25 +655,35 @@ const Render = {
     const name = normalize([weapon.name, weapon.tenDo].filter(Boolean).join(" "));
     const code = normalize([weapon.itemCode, weapon.code, weapon.id].filter(Boolean).join(" "));
     const identity = `${type} ${name} ${code}`;
-    if (/cung|bow/.test(identity)) return "bow";
-    if (/spear|qiang/.test(type) || /thuong/.test(name)) return "spear";
-    if (/truong|staff|rod/.test(identity) || /(^|\s|_)con(_|\s|$)/.test(code)) return "staff";
-    if (/chuy|bua|hammer|mace|dia_cui/.test(identity)) return "heavy";
-    if (/dao|saber|cleaver/.test(identity)) return "saber";
-    return "sword";
+    let style = "sword";
+    if (/crossbow|(?:^|[\s_])no(?:$|[\s_])/.test(identity)) style = "crossbow";
+    else if (/cung|bow/.test(identity)) style = "bow";
+    else if (/spear|qiang|(?:^|[\s_])thuong(?:$|[\s_])/.test(identity)) style = "spear";
+    else if (/truong|staff|rod/.test(identity) || /(^|\s|_)con(_|\s|$)/.test(code)) style = "staff";
+    else if (/chuy|bua|hammer|mace|dia_cui|gay_go|club/.test(identity)) style = "heavy";
+    else if (/dao|saber|cleaver/.test(identity)) style = "saber";
+    this._weaponStyles.set(weapon, style);
+    return style;
   },
 
-  drawWeaponAttack(sx, sy, actor, style, tint, now, reduceMotion = false) {
-    const startedAt = Number.isFinite(Number(actor.animStartedAt)) ? Number(actor.animStartedAt) : now;
-    const duration = Number(actor.animUntil) - startedAt;
-    const elapsed = Math.max(0, now - startedAt);
-    const progress = reduceMotion ? 0.55 : Math.max(0, Math.min(1, elapsed / (duration > 0 ? duration : 360)));
-    const eased = progress * progress * (3 - 2 * progress);
-    const left = actor.direction === "left";
+  // Hand centers measured on the built-in sheets, as fractions of each frame.
+  _heldWeaponHands: {
+    male: { idle: [0.66, 0.75], walk: [[0.68, 0.66], [0.64, 0.60], [0.65, 0.65], [0.64, 0.60]], strike: [0.81, 0.50] },
+    female: { idle: [0.73, 0.77], walk: [[0.71, 0.63], [0.66, 0.60], [0.67, 0.64], [0.66, 0.59]], strike: [0.80, 0.50] },
+  },
+
+  drawHeldWeapon(pivotX, pivotY, actor, style, tint, attackProgress, reduceMotion, mirrored = false) {
+    const attacking = attackProgress !== null;
+    if (style === "fist" && !attacking) return;
+    const progress = attacking && reduceMotion ? 0.48 : (attackProgress ?? 0);
+    const strike = Math.min(1, Math.max(0, (progress - 0.2) / 0.36));
+    const eased = strike * strike * (3 - 2 * strike);
+    const windupPhase = Math.min(1, progress / 0.2);
+    const recoveryPhase = Math.max(0, (progress - 0.56) / 0.44);
+    const windup = windupPhase * windupPhase * (3 - 2 * windupPhase);
+    const recovery = recoveryPhase * recoveryPhase * (3 - 2 * recoveryPhase);
     const up = actor.direction === "up";
     const down = actor.direction === "down";
-    const pivotX = sx + (up || down ? 0 : left ? -3 : 3);
-    const pivotY = sy - (up ? 13 : down ? 5 : 10);
     const colors = {
       dark: "#211d25",
       metal: "#d8d1b8",
@@ -672,7 +694,7 @@ const Render = {
 
     ctx.save();
     ctx.translate(pivotX, pivotY);
-    ctx.scale(left ? -1 : 1, 1);
+    if (mirrored) ctx.scale(-1, 1);
 
     if (["sword", "saber", "heavy"].includes(style)) {
       const start = style === "heavy"
@@ -685,78 +707,150 @@ const Render = {
         : style === "saber"
           ? (up ? 0.2 : down ? 1.55 : 0.6)
           : (up ? 0.35 : down ? 1.5 : 0.35);
+      const ready = up ? -1.5 : down ? 0.85 : -0.78;
       const angleAt = (amount) => start + (finish - start) * amount;
-      const bladeLength = style === "heavy" ? 13 : style === "saber" ? 12 : 11;
-      if (progress > 0.22 && progress < 0.8) {
+      const angle = progress < 0.2 ? ready + (start - ready) * windup : angleAt(eased) + (ready - finish) * recovery;
+      const bladeLength = style === "heavy" ? 10 : style === "saber" ? 11 : 10;
+      if (!reduceMotion && progress > 0.24 && progress < 0.64) {
         for (let index = 5; index > 0; index -= 1) {
           const trailProgress = Math.max(0, eased - index * 0.065);
           const tip = pointAt(angleAt(trailProgress), bladeLength + 2);
           ctx.globalAlpha = (1 - index / 6) * 0.52;
           ctx.fillStyle = index % 2 ? colors.glow : colors.trail;
-          ctx.fillRect(Math.round(tip.x / 2) * 2, Math.round(tip.y / 2) * 2, 2, 2);
+          ctx.fillRect(Math.round(tip.x), Math.round(tip.y), 1, 1);
         }
       }
-      ctx.rotate(angleAt(eased));
+      ctx.globalAlpha = 1;
+      ctx.rotate(angle);
+      if (style !== "heavy") {
+        // Pixel sword: pommel, wrapped grip, gold crossguard, two-tone blade with a pointed tip.
+        const weapon = actor.equipment?.weapon;
+        const wooden = /(?:^|[\s_])(?:g\u1ed7|go|wood)(?:$|[\s_])/i.test(weapon?.name || weapon?.tenDo || weapon?.itemCode || "");
+        const L = bladeLength;
+        const edge = wooden ? "#e2b47a" : "#f4f1e6", body = wooden ? "#b07a45" : colors.metal, shade = wooden ? "#7a4f2c" : "#8f8a80";
+        ctx.fillStyle = colors.dark;
+        ctx.translate(2, 0); // Center the wrapped grip on the hand.
+        ctx.fillRect(-6, -2, 6, 4);
+        ctx.fillRect(-1, -4, 3, 8);
+        ctx.fillRect(1, -2, L, 4);
+        ctx.fillRect(L + 1, -1, 2, 2);
+        ctx.fillStyle = "#e0b84f"; ctx.fillRect(-5, -1, 1, 2);
+        ctx.fillStyle = "#5a3520"; ctx.fillRect(-4, -1, 4, 2);
+        ctx.fillStyle = "#c99a5b"; ctx.fillRect(-3, -1, 1, 2); ctx.fillRect(-1, -1, 1, 2);
+        ctx.fillStyle = "#e0b84f"; ctx.fillRect(0, -3, 1, 6);
+        ctx.fillStyle = "#fff0b2"; ctx.fillRect(0, -3, 1, 1);
+        ctx.fillStyle = body; ctx.fillRect(1, -1, L, 2);
+        ctx.fillStyle = edge; ctx.fillRect(1, -1, L, 1);
+        ctx.fillStyle = shade; ctx.fillRect(2, 0, Math.max(1, L - 3), 1);
+        ctx.fillStyle = edge; ctx.fillRect(L + 1, -1, 1, 1);
+        if (tint) { ctx.globalAlpha = 0.55; ctx.fillStyle = colors.glow; ctx.fillRect(2, -1, L - 2, 1); ctx.globalAlpha = 1; }
+        ctx.fillStyle = "#e2bd91";
+        ctx.fillRect(-3, -1, 2, 2);
+        ctx.restore();
+        return;
+      }
       ctx.fillStyle = colors.dark;
-      ctx.fillRect(-2, -2, bladeLength + 5, 4);
-      ctx.fillStyle = style === "heavy" ? "#9a8d73" : colors.metal;
-      ctx.fillRect(2, -1, bladeLength, 2);
-      ctx.fillStyle = colors.glow;
-      ctx.fillRect(bladeLength, -1, 3, 2);
-      ctx.fillStyle = "#72543a";
-      ctx.fillRect(-2, -1, 4, 2);
+      ctx.fillRect(-3, -2, style === "heavy" ? 13 : bladeLength + 4, 4);
+      if (style === "heavy") {
+        ctx.fillRect(6, -3, 6, 6);
+        ctx.fillStyle = "#9a8d73";
+        ctx.fillRect(7, -2, 4, 4);
+        ctx.fillStyle = colors.metal;
+        ctx.fillRect(8, -2, 3, 1);
+      } else {
+        ctx.fillStyle = colors.metal;
+        ctx.fillRect(2, -1, bladeLength - 1, 2);
+        ctx.fillStyle = colors.trail;
+        ctx.fillRect(3, -1, bladeLength - 3, 1);
+        ctx.fillStyle = colors.glow;
+        ctx.fillRect(1, -3, 1, 6);
+      }
+      ctx.fillStyle = "#9b7050";
+      ctx.fillRect(-2, -1, style === "heavy" ? 9 : 3, 2);
       if (style === "heavy" && progress > 0.72 && progress < 0.9) {
         ctx.globalAlpha = (1 - (progress - 0.72) / 0.18) * 0.72;
         ctx.fillStyle = colors.glow;
         ctx.fillRect(bladeLength + 1, 3, 3, 2);
         ctx.fillRect(bladeLength + 5, 5, 2, 2);
       }
-    } else if (["staff", "spear"].includes(style)) {
+    } else if (style === "staff" || style === "spear" || style === "wand") {
       const aim = up ? -Math.PI / 2 : down ? Math.PI / 2 : 0;
-      const drawOffset = progress < 0.2 ? -3 : (progress < 0.68 ? -3 + (progress - 0.2) / 0.48 * 7 : 4 - (progress - 0.68) / 0.32 * 7);
-      ctx.rotate(aim - (style === "spear" ? 0 : 0.18));
+      const drawOffset = (-windup + 3 * eased - 2 * recovery) * (style === "wand" ? 0.5 : 1);
+      const ready = style === "spear" ? -0.55 : -0.9;
+      ctx.rotate(aim + ready * (1 - Math.sin(progress * Math.PI)));
       ctx.translate(drawOffset, 0);
-      const length = style === "spear" ? 16 : 13;
+      const length = style === "spear" ? 14 : style === "wand" ? 6 : 12;
+      // Slim wooden shaft with gold bands.
       ctx.fillStyle = colors.dark;
-      ctx.fillRect(-2, -2, length + 5, 4);
-      ctx.fillStyle = style === "staff" ? "#a5784c" : colors.metal;
-      ctx.fillRect(0, -1, length, 2);
-      ctx.fillStyle = colors.glow;
-      ctx.fillRect(length - 1, -2, 4, 4);
+      ctx.fillRect(-5, -2, length + 4, 3);
+      ctx.fillStyle = "#8a5a32"; ctx.fillRect(-4, -1, length + 2, 1);
+      ctx.fillStyle = "#e0b84f"; ctx.fillRect(-4, -1, 1, 1); ctx.fillRect(length - 3, -2, 1, 3);
+      if (style === "spear") {
+        // Leaf-shaped steel head with a red tassel.
+        ctx.fillStyle = colors.dark; ctx.fillRect(length - 1, -3, 6, 5); ctx.fillRect(length + 5, -2, 2, 3);
+        ctx.fillStyle = colors.metal; ctx.fillRect(length, -2, 5, 3); ctx.fillRect(length + 5, -1, 1, 1);
+        ctx.fillStyle = "#f4f1e6"; ctx.fillRect(length, -2, 5, 1);
+        ctx.fillStyle = "#c0392b"; ctx.fillRect(length - 3, 1, 1, 3); ctx.fillRect(length - 2, 1, 1, 2);
+      } else {
+        // Crystal orb cradled by gold prongs, with a soft pulsing aura.
+        const orb = tint || "#7ce8eb";
+        const pulse = 0.22 + 0.14 * Math.sin((S.animT || 0) * 0.006);
+        ctx.globalAlpha = pulse; ctx.fillStyle = orb; ctx.fillRect(length - 2, -6, 8, 9);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = colors.dark; ctx.fillRect(length - 1, -5, 6, 7);
+        ctx.fillStyle = "#e0b84f"; ctx.fillRect(length - 1, -5, 1, 2); ctx.fillRect(length - 1, 0, 1, 2); ctx.fillRect(length + 4, -5, 1, 1);
+        ctx.fillStyle = orb; ctx.fillRect(length, -4, 4, 5);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(length + 1, -3, 1, 1);
+      }
       if (progress > 0.38 && progress < 0.7) {
         ctx.globalAlpha = (1 - Math.abs(progress - 0.52) / 0.18) * 0.8;
         ctx.fillStyle = colors.trail;
         ctx.fillRect(length + 3, -1, 3, 2);
       }
-    } else if (style === "bow") {
-      const drawOffset = progress < 0.42 ? -2 : (progress < 0.66 ? 4 : 1);
-      ctx.translate(drawOffset, 0);
+      ctx.translate(-drawOffset, 0);
+    } else if (style === "bow" || style === "crossbow") {
+      ctx.rotate(up ? -Math.PI / 2 : down ? Math.PI / 2 : 0);
+      const span = style === "bow" ? 6 : 4;
+      const pull = Math.round(4 * windup * (1 - eased));
+      ctx.translate(-5, 0); // Align the bow grip to the hand.
+      // Recurved limbs: each row bends forward toward the grip, outlined, with gold tips and leather grip.
+      for (let i = -span; i <= span; i += 1) {
+        const t = Math.abs(i) / span;
+        const bend = Math.round(3 * (1 - t * t)) + (t > 0.85 ? -1 : 0);
+        ctx.fillStyle = colors.dark; ctx.fillRect(2 + bend, i, 3, 1);
+        ctx.fillStyle = t > 0.85 ? "#e0b84f" : Math.abs(i) < 2 ? "#5a3520" : "#bd8954";
+        ctx.fillRect(3 + bend, i, 1, 1);
+      }
+      ctx.strokeStyle = colors.metal;
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(2, -span + 1);
+      ctx.lineTo(1 - pull, 0);
+      ctx.lineTo(2, span - 1);
+      ctx.stroke();
+      if (style === "crossbow") {
+        ctx.fillStyle = "#76523d";
+        ctx.fillRect(-2, -1, 9, 2);
+      }
+      if (attacking && progress < 0.56) {
+        ctx.fillStyle = colors.metal;
+        ctx.fillRect(1 - pull + Math.round(12 * eased), 0, 7, 1);
+      }
+      ctx.translate(5, 0);
+    } else if (style === "book") {
+      ctx.rotate(up ? -1 : down ? 0.45 : -0.3);
       ctx.fillStyle = colors.dark;
-      if (up || down) {
-        ctx.fillRect(-2, -7, 2, 14);
+      ctx.fillRect(0, -4, 8, 8);
+      ctx.fillStyle = "#b78855";
+      ctx.fillRect(1, -3, 6, 6);
+      ctx.fillStyle = colors.metal;
+      ctx.fillRect(1, -2, 2 + Math.round(eased), 4);
+      ctx.fillRect(5, -2, 2, 4);
+      if (attacking && !reduceMotion && progress > 0.2 && progress < 0.85) {
+        ctx.globalAlpha = Math.sin(progress * Math.PI);
         ctx.fillStyle = colors.glow;
-        ctx.fillRect(-4, -6, 2, 3);
-        ctx.fillRect(-4, 3, 2, 3);
-        ctx.fillStyle = colors.metal;
-        const arrowDirection = up ? -1 : 1;
-        ctx.fillRect(-1, arrowDirection * 2, 1, 5);
-        if (progress > 0.48 && progress < 0.72) {
-          ctx.fillStyle = colors.trail;
-          ctx.fillRect(-2, arrowDirection * 7, 3, 2);
-        }
-      } else {
-        ctx.fillRect(5, -7, 2, 14);
-        ctx.fillStyle = colors.glow;
-        ctx.fillRect(7, -6, 2, 3);
-        ctx.fillRect(7, 3, 2, 3);
-        ctx.fillStyle = colors.metal;
-        ctx.fillRect(4, -1, 7, 1);
-        if (progress > 0.48 && progress < 0.72) {
-          ctx.fillStyle = colors.trail;
-          ctx.fillRect(11, -1, 5, 2);
-          ctx.fillRect(15, -3, 2, 2);
-          ctx.fillRect(15, 1, 2, 2);
-        }
+        ctx.fillRect(8 + Math.round(eased * 3), -3, 1, 1);
+        ctx.fillRect(9 + Math.round(eased * 4), 1, 1, 1);
       }
     } else {
       const reach = progress < 0.28 ? -1 : (progress < 0.62 ? (progress - 0.28) / 0.34 * 5 : 5 - (progress - 0.62) / 0.38 * 6);
@@ -769,6 +863,11 @@ const Render = {
         ctx.fillRect(7 + reach, vertical - 3, 3, 2);
         ctx.fillRect(9 + reach, vertical + 2, 2, 2);
       }
+    }
+    if (style !== "fist") {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#e2bd91";
+      ctx.fillRect(-1, -1, 2, 2);
     }
     ctx.restore();
   },
@@ -798,7 +897,7 @@ const Render = {
     // Idle alternates the open-eye pose with a brief blink on the same sprite row.
     const defaultCharacterSheet = !actor?.img || isBuiltInCharacter;
     const weaponStyle = this.weaponAttackStyle(actor);
-    const attackPose = { sword: 2, saber: 1, staff: 3, heavy: 0, spear: 2, bow: 0, fist: 3 }[weaponStyle];
+    const attackPose = 3; // Bare-handed strike frame; the held weapon supplies the silhouette.
     const attackDuration = Number(actor?.animUntil) - Number(actor?.animStartedAt);
     const attackProgress = activeAction === "attack"
       ? Math.max(0, Math.min(1, actionElapsed / (attackDuration > 0 ? attackDuration : 360)))
@@ -806,7 +905,7 @@ const Render = {
     const attackMotion = !reduceMotion && activeAction === "attack" ? Math.sin(attackProgress * Math.PI) : 0;
     const facingX = actor?.direction === "left" ? -1 : actor?.direction === "right" ? 1 : 0;
     const facingY = actor?.direction === "up" ? -1 : actor?.direction === "down" ? 1 : 0;
-    const attackLean = { sword: 0.035, saber: 0.045, staff: -0.025, heavy: 0.075, spear: -0.035, bow: 0.02, fist: 0.06 }[weaponStyle];
+    const attackLean = { sword: 0.035, saber: 0.045, staff: -0.025, wand: -0.025, book: -0.025, heavy: 0.075, spear: -0.035, bow: 0.02, crossbow: 0.02, fist: 0.06 }[weaponStyle];
     const idleBlinkPhase = now % 2800;
     const spriteColumns = actor?.animation?.kind === "grid"
       ? Math.max(1, Math.floor(Number(actor.animation.cols) || 4))
@@ -847,6 +946,10 @@ const Render = {
     const actorW = Number(actor?.animation?.width || CFG.ACTOR_W);
     const actorH = Number(actor?.animation?.height || CFG.ACTOR_H);
     const facingScale = actor?.direction === "left" ? -1 : 1;
+    const bodyX = sx + facingX * attackMotion * 2.5;
+    const bodyY = sy - bob + facingY * attackMotion * 2 + (CFG.ACTOR_FOOT_OFFSET || 0);
+    const weaponProgress = activeAction === "attack" ? attackProgress : null;
+    const weaponBehind = actor?.direction === "up";
     
     // Nếu đạo hữu muốn dùng ảnh và tải thành công:
     if (imgToDraw) {
@@ -902,7 +1005,7 @@ const Render = {
       ctx.save();
       // `sy` là điểm chạm đất/chân. Sprite được neo lên trên để mép nước
       // chạm đúng chân, trong khi collision vẫn dùng cùng tọa độ world.
-      ctx.translate(sx + facingX * attackMotion * 2.5, sy - bob + facingY * attackMotion * 2 + (CFG.ACTOR_FOOT_OFFSET || 0));
+      ctx.translate(bodyX, bodyY);
       ctx.rotate(sway - attackPulse * 0.035 + attackMotion * attackLean * (facingX < 0 ? -1 : 1));
       ctx.scale(1 + attackPulse * 0.035, 1 - attackPulse * 0.025);
       ctx.scale(1 + (walking && !reduceMotion ? Math.abs(stride) * 0.035 : 0), 1 - (walking && !reduceMotion ? Math.abs(stride) * 0.025 : 0));
@@ -912,10 +1015,17 @@ const Render = {
         : actor?.animation?.kind === "grid"
         ? { col: frameIndex % Number(actor.animation.cols || 4), row: animation.row, cols: actor.animation.cols || 4, rows: actor.animation.rows || 4 }
         : (defaultCharacterSheet ? { col: frameIndex, row: animation.row, cols: 4, rows: 4 } : null);
+      const grip = this._heldWeaponHands[gender];
+      const hand = !defaultCharacterSheet || !spriteFrame ? grip.idle
+        : spriteFrame.row === 1 ? grip.walk[spriteFrame.col % grip.walk.length]
+          : spriteFrame.row === 2 && activeAction === "attack" ? grip.strike : grip.idle;
+      const handX = (hand[0] - 0.5) * actorW + hurtShift * facingScale;
+      const handY = (hand[1] - 1) * actorH;
+      if (weaponBehind) this.drawHeldWeapon(handX, handY, actor, weaponStyle, tint, weaponProgress, reduceMotion);
       const drawn = this.drawSprite(imgToDraw, hurtShift * facingScale, -actorH / 2 - 2, actorW, actorH, spriteFrame);
+      if (drawn && !weaponBehind) this.drawHeldWeapon(handX, handY, actor, weaponStyle, tint, weaponProgress, reduceMotion);
       ctx.restore();
       if (drawn) {
-        if (activeAction === "attack") this.drawWeaponAttack(sx, sy - bob, actor, weaponStyle, tint, now, reduceMotion);
         if (actor?.hitUntil > Date.now()) {
           ctx.save();
           const pulse = 0.58 + Math.sin(Date.now() * 0.045) * 0.18;
@@ -961,16 +1071,10 @@ const Render = {
     // Chi tiết áo
     ctx.fillStyle = "rgba(255,255,255,0.1)";
     ctx.fillRect(x + 3, y + 4, 2, 4);
-    if (activeAction === "attack") {
-      const direction = actor?.direction === "left" ? -1 : 1;
-      const handX = direction > 0 ? x + 7 : x - 3;
-      ctx.fillStyle = "#d8cba8";
-      ctx.fillRect(handX, y + 5, 4, 2);
-      ctx.fillStyle = "#fff0b2";
-      ctx.fillRect(handX + direction * 3, y + 3, 2, 2);
-      ctx.fillRect(handX + direction * 5, y + 1, 2, 2);
+    if (!weaponBehind || !imgToDraw) {
+      this.drawHeldWeapon(sx + fallbackActionShift + facingScale * 3, sy - bob - 3,
+        actor, weaponStyle, tint, weaponProgress, reduceMotion, facingScale < 0);
     }
-    if (activeAction === "attack") this.drawWeaponAttack(sx, sy - bob, actor, weaponStyle, tint, now, reduceMotion);
 
     if (actor?.hitUntil > Date.now()) {
       ctx.save();
@@ -987,10 +1091,11 @@ const Render = {
     const ds = this.displayScale();
     if (sx < -40 || sx > (cW / ds) + 40 || sy < -40 || sy > (cH / ds) + 40) return;
     this.player(sx, sy, op.color || "#888", op);
-    ctx.fillStyle = "#fff";
+    const slaughter = op.pkMode === "TAN_SAT";
+    ctx.fillStyle = slaughter ? "#ff5a4e" : "#fff";
     ctx.font = "7px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(op.name || "Tu sĩ", sx, sy - CFG.ACTOR_H - 5);
+    ctx.fillText(`${slaughter ? "⚔ " : ""}${op.name || "Tu sĩ"}`, sx, sy - CFG.ACTOR_H - 5);
   },
 
   monster(m, cx, cy) {
@@ -1149,9 +1254,69 @@ const Render = {
     return { col: 1, row: 3 };
   },
 
+  // Icon đồ rơi: ảnh item catalog là thẻ vuông có khung + nền tối, không có alpha.
+  // Cắt khung, xóa nền bằng flood-fill từ mép rồi thu về đúng cỡ hiển thị; mỗi ảnh/cỡ chỉ xử lý một lần (cache).
+  _groundIconCache: new Map(),
+  groundIcon(url, sizePx) {
+    const key = `${url}|${sizePx}`;
+    const entry = this._groundIconCache.get(key);
+    if (entry) return entry.canvas || null;
+    const pending = { canvas: null };
+    this._groundIconCache.set(key, pending);
+    const img = new Image();
+    img.onload = () => { try { pending.canvas = this._buildGroundIcon(img, sizePx); } catch { /* giữ icon atlas dự phòng */ } };
+    img.src = url;
+    return null;
+  },
+
+  _buildGroundIcon(img, sizePx) {
+    const W = 64;
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const inset = Math.round(Math.min(iw, ih) * 0.035); // bỏ viền khung vàng của thẻ
+    const work = document.createElement("canvas");
+    work.width = W; work.height = W;
+    const g = work.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, inset, inset, iw - inset * 2, ih - inset * 2, 0, 0, W, W);
+    const image = g.getImageData(0, 0, W, W);
+    const d = image.data;
+    let r = 0, gr = 0, b = 0, n = 0;
+    for (let i = 0; i < W; i++) {
+      for (const p of [i, (W - 1) * W + i, i * W, i * W + W - 1]) { r += d[p * 4]; gr += d[p * 4 + 1]; b += d[p * 4 + 2]; n++; }
+    }
+    r /= n; gr /= n; b /= n;
+    const isBg = (k) => Math.abs(d[k] - r) + Math.abs(d[k + 1] - gr) + Math.abs(d[k + 2] - b) < 40;
+    const seen = new Uint8Array(W * W);
+    const stack = [];
+    for (let i = 0; i < W; i++) stack.push(i, 0, i, W - 1, 0, i, W - 1, i);
+    while (stack.length) {
+      const y = stack.pop(), x = stack.pop();
+      if (x < 0 || y < 0 || x >= W || y >= W) continue;
+      const p = y * W + x;
+      if (seen[p]) continue;
+      seen[p] = 1;
+      if (!isBg(p * 4)) continue;
+      d[p * 4 + 3] = 0;
+      stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+    }
+    g.putImageData(image, 0, 0);
+    const out = document.createElement("canvas");
+    out.width = sizePx; out.height = sizePx;
+    const o = out.getContext("2d");
+    o.imageSmoothingEnabled = true;
+    o.imageSmoothingQuality = "high";
+    o.drawImage(work, 0, 0, sizePx, sizePx);
+    return out;
+  },
+
   groundLoot(drop, cx, cy) {
-    const sx = Number(drop.x || 0) * CFG.TS + CFG.TS / 2 - cx;
-    const sy = Number(drop.y || 0) * CFG.TS + CFG.TS / 2 - cy;
+    // Rải nhẹ các món rơi cùng ô theo id (ổn định giữa các frame) để không chồng lên nhau.
+    let h = 0;
+    for (const ch of String(drop.id ?? "")) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    const jx = ((h & 7) - 3.5) * 1.1, jy = (((h >> 3) & 7) - 3.5) * 0.8;
+    const sx = Number(drop.x || 0) * CFG.TS + CFG.TS / 2 - cx + jx;
+    const sy = Number(drop.y || 0) * CFG.TS + CFG.TS / 2 - cy + jy;
     const ds = this.displayScale();
     if (sx < -24 || sy < -24 || sx > cW / ds + 24 || sy > cH / ds + 24) return;
     const rawItem = drop.item || drop.itemData || {
@@ -1167,23 +1332,23 @@ const Render = {
     const item = drop.kind !== "xu" && typeof GameData?.itemWithCurrentDetails === "function"
       ? GameData.itemWithCurrentDetails(rawItem)
       : rawItem;
-    const pulse = 0.7 + Math.sin(S.animT * 0.006 + sx) * 0.2;
+    const ICON = 9; // đơn vị thế giới (~27px ở scale 3): nhỏ hơn đầu nhân vật
+    const bob = Math.sin(S.animT * 0.004 + sx) * 0.6;
     ctx.save();
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = drop.kind === "xu" ? "#f4d982" : "#8fe7d7";
-    ctx.strokeStyle = "rgba(5,12,18,.85)";
-    ctx.lineWidth = 2;
+    // Bóng đổ mềm thay cho chấm tròn màu cũ.
+    ctx.fillStyle = "rgba(0,0,0,.32)";
     ctx.beginPath();
-    ctx.arc(sx, sy, 5, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
+    ctx.ellipse(sx, sy + 3.5, 3.6, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
     const itemImg = item.img || drop.img;
     let drawn = false;
     if (itemImg && typeof itemImg === "string") {
-      drawn = this.drawSprite(itemImg, sx, sy - 1, 15, 15);
+      const icon = this.groundIcon(itemImg, Math.max(8, Math.round(ICON * ds)));
+      if (icon) { ctx.drawImage(icon, sx - ICON / 2, sy - ICON / 2 - 1 + bob, ICON, ICON); drawn = true; }
     }
     if (!drawn) {
       const frame = drop.kind === "xu" ? { col: 0, row: 3 } : this.itemAtlasCell(item);
-      if (!this.drawSprite(ITEM_ATLAS_URL, sx, sy - 1, 15, 15, { ...frame, cols: 4, rows: 4 })) {
+      if (!this.drawSprite(ITEM_ATLAS_URL, sx, sy - 1 + bob, ICON, ICON, { ...frame, cols: 4, rows: 4 })) {
         ctx.fillStyle = "#071018";
         ctx.font = "bold 7px sans-serif";
         ctx.textAlign = "center";
@@ -1191,7 +1356,7 @@ const Render = {
       }
     }
     if (drop.kind !== "xu" && typeof ItemFX !== "undefined") {
-      ItemFX.drawSparkleOverlayCanvas(ctx, sx - 8, sy - 9, 16, item, Number(S.animT) || Date.now());
+      ItemFX.drawSparkleOverlayCanvas(ctx, sx - 5.5, sy - 6.5 + bob, 11, item, Number(S.animT) || Date.now());
     }
     const rawLabel = drop.kind === "xu"
       ? `${Math.max(0, Number(drop.xu || drop.amount || 0))} xu`
@@ -1204,17 +1369,36 @@ const Render = {
     const rarityColors = { common: "#d9d5c9", uncommon: "#8edc9a", rare: "#77c9ff", epic: "#d39cff", legendary: "#ffd46e" };
     const fxColor = typeof ItemFX !== "undefined" ? ItemFX.RARITY_META?.[rarityUpper]?.color : null;
     const labelColor = drop.kind === "xu" ? "#f4d982" : (fxColor || rarityColors[rarityLower] || "#d8eee6");
-    ctx.font = "bold 6px monospace";
+    // Chống rối mắt khi rơi cả đống: chỉ ghi tên đồ đáng chú ý (trang bị, phẩm chất cao, xu);
+    // đồ thường giữ phím Alt để xem tên (giống MU). Số lượng vẫn hiện cạnh icon.
+    const isEquipment = String(item.type || item.loai || drop.type || "").toUpperCase() === "EQUIPMENT";
+    const notable = drop.kind === "xu" || isEquipment || (rarityUpper && !["NORMAL", "COMMON"].includes(rarityUpper));
+    const showNames = Boolean(typeof Input !== "undefined" && (Input.keys?.AltLeft || Input.keys?.AltRight));
+    if (!notable && !showNames) {
+      if (count > 1) {
+        ctx.font = "bold 4px monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.strokeStyle = "rgba(0,0,0,.9)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeText(`x${count}`, sx + 2.5, sy + 3.5);
+        ctx.fillStyle = "#f2efe2";
+        ctx.fillText(`x${count}`, sx + 2.5, sy + 3.5);
+      }
+      ctx.restore();
+      return;
+    }
+    ctx.font = "bold 5px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const labelWidth = Math.ceil(ctx.measureText(label).width) + 4;
-    ctx.fillStyle = "rgba(8,12,15,.84)";
-    ctx.fillRect(Math.round(sx - labelWidth / 2), Math.round(sy + 8), labelWidth, 8);
+    ctx.fillStyle = "rgba(8,12,15,.6)";
+    ctx.fillRect(Math.round(sx - labelWidth / 2), Math.round(sy + 5), labelWidth, 6.5);
     ctx.strokeStyle = "rgba(0,0,0,.9)";
     ctx.lineWidth = 2;
-    ctx.strokeText(label, sx, sy + 12);
+    ctx.strokeText(label, sx, sy + 8.4);
     ctx.fillStyle = labelColor;
-    ctx.fillText(label, sx, sy + 12);
+    ctx.fillText(label, sx, sy + 8.4);
     ctx.restore();
   },
 
@@ -1269,16 +1453,19 @@ const Render = {
   portal(portal, cx, cy) {
     const sx = portal.x * CFG.TS + CFG.TS / 2 - cx, sy = portal.y * CFG.TS + CFG.TS / 2 - cy;
     const a = S.animT * 0.002;
-    const pulse = 7 + Math.sin(a) * 1.5;
+    const pulse = 5 + Math.sin(a) * 1;
+    // Fade the portal decorations when the player stands close so they never hide the character.
+    const near = S.player && Math.abs(S.player.x - portal.x) <= 2 && Math.abs(S.player.y - portal.y) <= 2;
 
     // 1. Cột sáng thiên thanh thẳng đứng chiếu lên trời (Light Beacon)
     ctx.save();
-    const beamGrad = ctx.createLinearGradient(sx, sy + 4, sx, sy - 36);
+    if (near) ctx.globalAlpha = 0.35;
+    const beamGrad = ctx.createLinearGradient(sx, sy + 3, sx, sy - 24);
     beamGrad.addColorStop(0, `rgba(0, 210, 211, ${0.35 + Math.sin(a) * 0.1})`);
     beamGrad.addColorStop(0.6, `rgba(124, 232, 235, ${0.15 + Math.sin(a) * 0.08})`);
     beamGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = beamGrad;
-    ctx.fillRect(sx - 8, sy - 36, 16, 40);
+    ctx.fillRect(sx - 5, sy - 24, 10, 27);
     ctx.restore();
 
     // 2. Vòng trận đồ hình thoi xoay tại mặt đất
@@ -1297,11 +1484,12 @@ const Render = {
     if (mapName) {
       ctx.save();
       const label = `⛩ ${mapName}`;
-      ctx.font = "bold 9px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      if (near) ctx.globalAlpha = 0.3;
+      ctx.font = "bold 5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
       const tw = ctx.measureText(label).width;
-      const bw = tw + 10;
-      const bh = 14;
-      const by = sy - 24;
+      const bw = tw + 6;
+      const bh = 8;
+      const by = sy - 17;
 
       ctx.fillStyle = "rgba(10, 16, 26, 0.78)";
       ctx.strokeStyle = "rgba(240, 215, 127, 0.65)";

@@ -140,31 +140,52 @@ const Cultivation = {
     UI.update();
   },
 
+  isStone(entry) {
+    const item = typeof GameData?.itemWithCurrentDetails === "function" ? GameData.itemWithCurrentDetails(entry) : entry;
+    const type = String(item?.type || item?.loai || entry?.type || "").toUpperCase();
+    return type === "STONE" || type === "ELEMSTONE";
+  },
+
+  // Hấp thụ cả chồng linh thạch trong một lệnh (server trừ N viên và cộng N × tu vi trong một transaction).
+  async absorbStack(entry) {
+    const item = typeof GameData?.itemWithCurrentDetails === "function" ? GameData.itemWithCurrentDetails(entry) : entry;
+    const quantity = Math.max(1, Math.min(99, Math.floor(Number(entry?.count ?? entry?.quantity ?? 1)) || 1));
+    const result = await Net.mutate("POST", API.PATHS.player.absorb, { itemCode: entry.itemCode || entry.id, quantity });
+    if (!result?.player) throw new Error(result?.error || "Không thể hấp thụ tu vi.");
+    Net.applyPlayerSnapshot(result.player, { render: false });
+    return { name: item?.name || entry.itemCode, count: Number(result.result?.count || quantity), amount: Number(result.result?.amount || 0) };
+  },
+
+  // Nút Hấp thụ: hút hết linh thạch trong túi (mỗi loại một lệnh), báo tổng tu vi nhận được.
   async absorbStone() {
     if (!authToken) return UI.notify("Hãy đăng nhập BE.", "warning");
     const p = S.player;
     if (!p || this._absorbPending) return;
-    const idx = S.inventory.findIndex(
-      (i) => i.type === "STONE" || i.type === "ELEMSTONE",
-    );
-    if (idx < 0) {
+    if (!S.inventory.some((entry) => this.isStone(entry))) {
       UI.notify("Không có linh thạch!", "warning");
       return;
     }
-    const item = S.inventory[idx];
     if (authToken) {
       this._absorbPending = true;
+      let stones = 0, total = 0;
       try {
-        const result = await Net.mutate("POST", API.PATHS.player.absorb, { itemCode: item.itemCode || item.id });
-        if (!result?.player) return UI.notify(result?.error || "Không thể hấp thụ tu vi.", "error");
-        Net.applyPlayerSnapshot(result.player, { render: false });
-        UI.notify(`Hấp thu ${item.name} → Tu vi +${result.result.amount}`, "success");
-        UI.buildInv();
-        UI.update();
+        for (let guard = 0; guard < 20; guard += 1) {
+          const entry = S.inventory.find((candidate) => this.isStone(candidate));
+          if (!entry) break;
+          const absorbed = await this.absorbStack(entry);
+          stones += absorbed.count;
+          total += absorbed.amount;
+        }
+        if (stones) UI.notify(`Hấp thu ${stones} viên linh thạch → Tu vi +${total.toLocaleString("vi-VN")}`, "success");
         if (typeof Sound !== "undefined") Sound.play("item");
       } catch (error) {
+        if (stones) UI.notify(`Đã hấp thu ${stones} viên (+${total} tu vi) trước khi gặp lỗi.`, "warning");
         UI.notify(error.message || "Không kết nối được máy chủ để hấp thụ tu vi.", "error");
-      } finally { this._absorbPending = false; }
+      } finally {
+        this._absorbPending = false;
+        UI.buildInv();
+        UI.update();
+      }
       return;
     }
     this.normalizePlayerStats(p);

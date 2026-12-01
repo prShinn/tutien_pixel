@@ -147,7 +147,22 @@ function affinityProfile(attacker, defender, attackerStrength = 1, defenderStren
   return base;
 }
 
-function deriveCombatStats(stats = {}, equipment = {}) {
+// Phải khớp PROFESSIONS ở BE (src/data/balance.js). BE là nguồn sự thật cho sát thương.
+const PROFESSIONS = Object.freeze({
+  MELEE: { name: "Cận chiến", color: "#ff6b55", attack: "pAtk", weights: { str: 4 }, scaling: { str: 1 }, hint: "Sát thương theo Sức Mạnh · Vũ khí tân thủ: Kiếm Gỗ" },
+  ARCHER: { name: "Cung thủ", color: "#5fe0a0", attack: "pAtk", weights: { agi: 3.2, str: 1 }, scaling: { agi: 0.75, str: 0.25 }, hint: "Sát thương theo Nhanh Nhẹn (chính) + Sức Mạnh (phụ) · Vũ khí tân thủ: Cung Gỗ" },
+  MAGE: { name: "Pháp sư", color: "#6aa8ff", attack: "mAtk", weights: { ene: 4 }, scaling: { ene: 1 }, hint: "Sát thương theo Năng Lượng · Vũ khí tân thủ: Gậy Gỗ" },
+});
+
+function professionOf(code) {
+  return Object.hasOwn(PROFESSIONS, String(code)) ? PROFESSIONS[code] : null;
+}
+
+function weightedStat(stats = {}, weights = {}) {
+  return Object.entries(weights).reduce((sum, [key, weight]) => sum + (Number(stats?.[key]) || 0) * weight, 0);
+}
+
+function deriveCombatStats(stats = {}, equipment = {}, professionCode = null) {
   let maxHpPct = 0;
   let evasionPct = 0;
   const e = Object.values(equipment || {}).reduce((out, item) => {
@@ -182,7 +197,7 @@ function deriveCombatStats(stats = {}, equipment = {}) {
     ene: (Number(stats.ene) || 0) + e.ene,
   };
   const maxHp = Math.round((100 + s.vit * 12 + e.maxHP) * (1 + Math.min(0.6, maxHpPct)));
-  return {
+  const derived = {
     pAtk: 8 + s.str * 4 + s.agi * 0.5 + e.pAtk,
     mAtk: 8 + s.ene * 4 + s.agi * 0.5 + e.mAtk,
     pDef: 3 + s.vit * 2 + s.agi * 0.25 + e.pDef,
@@ -193,6 +208,9 @@ function deriveCombatStats(stats = {}, equipment = {}) {
     crit: Math.min(0.6, 0.05 + s.agi * 0.003 + e.crit),
     evasion: Math.min(0.45, 0.03 + s.agi * 0.004 + Math.min(0.25, evasionPct)),
   };
+  const profession = professionOf(professionCode);
+  if (profession) derived[profession.attack] = 8 + weightedStat(s, profession.weights) + e[profession.attack];
+  return derived;
 }
 
 function combatStatPower(derived) {
@@ -246,7 +264,7 @@ function combatTier(entity = {}) {
   return (realm - 1) * 9 + stage;
 }
 
-function monsterPressure(player = {}, monster = {}, derived = deriveCombatStats(player.stats, player.equipment)) {
+function monsterPressure(player = {}, monster = {}, derived = deriveCombatStats(player.stats, player.equipment, player.profession)) {
   const levelGap = Math.max(-8, Math.min(12, Number(monster.level || 1) - combatTier(player)));
   const monsterThreat = Number(monster.atk || 0) * 1.8 + Number(monster.def || 0) * 1.2 + Number(monster.maxHp || monster.hp || 0) * 0.04;
   const playerThreat = Number(derived.pAtk || 0) * 0.9 + Number(derived.pDef || 0) * 0.8 + Number(derived.maxHp || 100) * 0.03;
@@ -254,7 +272,7 @@ function monsterPressure(player = {}, monster = {}, derived = deriveCombatStats(
 }
 
 function calcCombatPower(player = {}) {
-  const d = deriveCombatStats(player.stats, player.equipment);
+  const d = deriveCombatStats(player.stats, player.equipment, player.profession);
   const realm = Number(player.canhGioi?.stt || player.realm || 1), stage = Number(player.tangTuVi || player.stage || 1);
   const progression = GAME_BALANCE.progression;
   const mastery = Math.max(0, Math.min(1, Number(player.tuViHienTai || 0) / Math.max(1, Number(player.tuViLenCap || 1))));
@@ -286,6 +304,9 @@ Object.assign(GAME_BALANCE, {
   enhanceStatMultiplier,
   scaledEquipmentStats,
   calcEquipmentSellPrice,
+  PROFESSIONS,
+  professionOf,
+  weightedStat,
   deriveCombatStats,
   describeEquipment,
 });

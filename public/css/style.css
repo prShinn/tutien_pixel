@@ -2969,3 +2969,54 @@ body {
 .tip-scale { color: #9ecbff; font-size: 10px; }
 .tip-luck { color: #79c0ff; font-size: 10px; font-weight: 700; margin-top: 2px; }
 .tip-exl { color: #56d364; font-size: 10px; line-height: 1.4; }
+
+/* Bán nhiều một lúc (cột bán của shop) */
+.shop-bulk-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 6px; margin-bottom:4px; border-bottom:1px solid rgba(255,255,255,.08); font-size:11px; }
+.shop-bulk-bar label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+.shop-bulk-bar .sbtn:disabled { opacity:.45; cursor:not-allowed; }
+.shop-pick { flex:0 0 auto; width:16px; height:16px; margin:0 4px 0 0; cursor:pointer; }
+.inventory-toolbar { flex-wrap:wrap; }
+
+.profession-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.profession-random { width: 100%; margin-top: 8px; }
+.profession-hint { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
+
+/* Khung bán nhanh trong Hành Trang */
+.quick-sell-panel { border: 1px dashed #d7b65a; background: rgba(215,182,90,.07); padding: 6px; margin-bottom: 6px; flex: none; }
+.quick-sell-panel[hidden] { display: none; }
+.quick-sell-panel.drag-over { border-style: solid; background: rgba(215,182,90,.18); }
+.quick-sell-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; color: #f0c96b; }
+.quick-sell-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 5px 0; }
+.quick-sell-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.quick-sell-actions .sbtn:disabled { opacity: .4; cursor: not-allowed; }
+#inv-grid .isl.in-sell-tray { opacity: .3; }
+
+/* Hộp thoại trong game (thay confirm/alert của trình duyệt) */
+.game-dialog { width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 0; color: #e8e2d0; background: #14122a; border: 2px solid var(--gold2); border-radius: 6px; box-shadow: 0 12px 40px rgba(0,0,0,.6); font-family: inherit; }
+.game-dialog[open] { display: flex; flex-direction: column; }
+.game-dialog::backdrop { background: rgba(3,5,12,.72); }
+.game-dialog.danger { border-color: #d7894e; }
+.game-dialog-title { margin: 0; padding: 10px 14px; font-size: 14px; color: var(--gold2); border-bottom: 1px solid rgba(232,200,112,.25); }
+.game-dialog-body { padding: 10px 14px; font-size: 12px; line-height: 1.5; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.game-dialog-body p { margin: 0; }
+.game-dialog-list { margin: 0; padding: 0; list-style: none; max-height: 180px; overflow-y: auto; border: 1px solid var(--border); background: #0a0918; }
+.game-dialog-list li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.game-dialog-list b { color: #f0c96b; white-space: nowrap; }
+.game-dialog-total { text-align: right; font-weight: 700; color: #f0c96b; }
+.game-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid rgba(232,200,112,.25); }
+.game-dialog-actions .sbtn { min-width: 88px; padding: 7px 12px; }
+.game-dialog-actions .sbtn:focus-visible { outline: 2px solid #88ded8; outline-offset: 2px; }
+.game-dialog-actions .game-dialog-accept { border-color: var(--gold2); color: var(--gold2); background: #2a2340; }
+
+/* Small screens: shrink HUD clusters so monsters in the play area stay visible */
+@media (max-width: 1366px), (max-height: 800px) {
+  #kpah-hud-left, #kpah-hud-bottomright, #map-widget, #kpah-hud-topright { zoom: .78; }
+}
+@media (max-width: 1024px), (max-height: 640px) {
+  #kpah-hud-left, #kpah-hud-bottomright, #map-widget, #kpah-hud-topright { zoom: .66; }
+}
+
+/* PK flag toggle (Tu luyện / Tàn sát) */
+.pk-toggle { font: 700 11px/1 inherit; padding: 4px 8px; border-radius: 8px; cursor: pointer; border: 1px solid #5f7f6a; background: #17251d; color: #b9efc8; }
+.pk-toggle[data-mode="TAN_SAT"] { border-color: #b8433a; background: #3a1412; color: #ffb3a8; box-shadow: 0 0 8px rgba(255, 70, 60, .45); }
+.pk-toggle:hover { filter: brightness(1.15); }
