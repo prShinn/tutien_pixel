@@ -327,8 +327,12 @@ const SkillSystem = {
   visibleBookSkills(catalog) {
     const profession = S.player?.profession || "";
     const root = S.player?.linhCan || "";
+    const weapon = S.player?.equipment?.weapon;
+    const weaponKind = String(weapon?.weaponKind || weapon?.basicAttack?.style || "").toLowerCase();
     return catalog.filter((skill) => (skill.profession || "") === profession
-      && (skill.linhCan === root || (Boolean(profession) && skill.linhCan === "ANY")));
+      && (skill.linhCan === root || (Boolean(profession) && skill.linhCan === "ANY"))
+      // Kỹ năng nghề gắn loại vũ khí (vd chiến binh cầm kiếm) chỉ hiện khi đang cầm đúng loại.
+      && (!profession || !skill.weaponKinds?.length || skill.weaponKinds.includes(weaponKind)));
   },
 
   isLoadoutDirty() {
