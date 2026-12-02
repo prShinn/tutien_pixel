@@ -51,7 +51,7 @@ const API = Object.freeze({
   AUTO_SAVE_MS: 30000,
   HEALTH: "/api/health",
   PATHS: Object.freeze({
-    auth: { register: "/api/auth/register", login: "/api/auth/login", demo: "/api/auth/demo", me: "/api/auth/me", refresh: "/api/auth/refresh", logout: "/api/auth/logout" },
+    auth: { register: "/api/auth/register", login: "/api/auth/login", demo: "/api/auth/demo", upgradeDemo: "/api/auth/upgrade-demo", me: "/api/auth/me", refresh: "/api/auth/refresh", logout: "/api/auth/logout" },
     worlds: { list: "/api/worlds", structure: "/api/world-structure", default: "/api/worlds/default", byCode: (code) => `/api/worlds/by-code?code=${encodeURIComponent(code)}` },
     admin: {
       worlds: "/api/admin/worlds",

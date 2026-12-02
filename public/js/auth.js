@@ -242,6 +242,95 @@ const Auth = {
     if (API.professionsReady && !S.player.profession && typeof ProfessionPicker !== "undefined") ProfessionPicker.open();
   },
 
+  // Tài khoản demo có username dạng demo_xxx (BE tạo); chỉ tài khoản này mới được "Đăng ký" từ phần cài đặt.
+  isDemoAccount() {
+    return /^demo_/.test(String(S.session?.user?.username || ""));
+  },
+
+  refreshDemoControls() {
+    const button = document.getElementById("btn-hud-register");
+    if (button) button.hidden = !Auth.isDemoAccount();
+  },
+
+  // Đăng ký ngay trong game: BE đổi tên + mật khẩu của chính tài khoản demo nên nhân vật đang chơi được giữ nguyên.
+  openUpgradeDemo() {
+    if (!Auth.isDemoAccount() || document.querySelector("dialog.game-dialog[open]")) return;
+    UI.toggleHudSettings?.(false);
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const dialog = make("dialog", "game-dialog");
+    const body = make("div", "game-dialog-body");
+    body.appendChild(make("p", "", "Gắn nhân vật đang chơi demo vào tài khoản của bạn để giữ lại tiến trình."));
+    const field = (label, type, placeholder, maxLength, autocomplete) => {
+      const wrap = make("div", "field-group");
+      wrap.appendChild(make("div", "field-label", label));
+      const input = make("input", "inp");
+      Object.assign(input, { type, placeholder, maxLength, autocomplete });
+      wrap.appendChild(input);
+      body.appendChild(wrap);
+      return input;
+    };
+    const user = field("TÊN ĐĂNG NHẬP", "text", "3-20 ký tự...", 20, "username");
+    const pass = field("MẬT KHẨU", "password", "Tối thiểu 8 ký tự...", 72, "new-password");
+    const confirm = field("XÁC NHẬN MẬT KHẨU", "password", "Nhập lại mật khẩu...", 72, "new-password");
+    const err = make("div", "demo-register-err");
+    err.setAttribute("role", "alert");
+    body.appendChild(err);
+    const actions = make("div", "game-dialog-actions");
+    const cancel = make("button", "sbtn", "Để sau");
+    const accept = make("button", "sbtn game-dialog-accept", "Đăng ký");
+    cancel.type = accept.type = "button";
+    actions.append(cancel, accept);
+    dialog.append(make("h3", "game-dialog-title", "Đăng ký tài khoản"), body, actions);
+
+    let pending = false;
+    const submit = async () => {
+      if (pending) return;
+      const username = user.value.trim().normalize("NFKC").toLowerCase();
+      err.textContent = "";
+      if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(username)) return void (err.textContent = "Tên đăng nhập dài 3-20 ký tự (chữ, số, _ hoặc -).");
+      if (username.startsWith("demo_")) return void (err.textContent = "Tên đăng nhập không được bắt đầu bằng demo_.");
+      if (new TextEncoder().encode(pass.value).length < 8) return void (err.textContent = "Mật khẩu tối thiểu 8 ký tự.");
+      if (pass.value !== confirm.value) return void (err.textContent = "Mật khẩu xác nhận không khớp.");
+      pending = true;
+      accept.disabled = true;
+      accept.textContent = "Đang xử lý...";
+      try {
+        const data = await Net.post(API.PATHS.auth.upgradeDemo, { username, password: pass.value });
+        if (data?.error || !(data?.accessToken || data?.token)) throw new Error(data?.error || data?.message || "Không thể đăng ký tài khoản.");
+        Net.setSession(data, { preservePendingMutations: true });
+        S.session.user = data.user;
+        Auth._demoMode = false;
+        Auth.refreshDemoControls();
+        dialog.close();
+        UI.notify(`Đã đăng ký tài khoản "${username}". Lần sau hãy đăng nhập bằng tài khoản này.`, "success");
+      } catch (error) {
+        err.textContent = error?.message || "Không thể đăng ký tài khoản.";
+      } finally {
+        pending = false;
+        accept.disabled = false;
+        accept.textContent = "Đăng ký";
+      }
+    };
+    cancel.addEventListener("click", () => dialog.close());
+    accept.addEventListener("click", submit);
+    dialog.addEventListener("keydown", (event) => {
+      event.stopPropagation(); // không lọt phím tắt vào game
+      if (event.key === "Enter" && event.target?.tagName === "INPUT") submit();
+    });
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    UI.hideTip?.();
+    if (typeof Input !== "undefined") Input.stopMovement?.();
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    user.focus();
+  },
+
   playOffline() {
     Net.clearSession();
     S.session.user = null;

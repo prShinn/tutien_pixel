@@ -15,37 +15,68 @@
 const Cultivation = {
   _pendingStatAllocations: new Set(),
 
-  async allocateStat(stat) {
-    if (!authToken) return UI.notify("Hãy đăng nhập BE.", "warning");
-    const player = S.player;
-    const statKey = String(stat || "").toLowerCase();
-    if (!player || !["str", "agi", "vit", "ene"].includes(statKey)) return;
-    if (player.dead) return UI.notify("Không thể phân bổ thuộc tính khi đang trọng thương.", "warning");
-    if (Number(player.unspentStatPoints || 0) < 1) return UI.notify("Bạn không còn điểm tiềm năng.", "warning");
-    if (this._pendingStatAllocations.size) return;
+  // Điểm cộng thêm được chọn nháp (chưa gửi BE); chỉ áp dụng khi bấm Lưu.
+  _draft: { str: 0, agi: 0, vit: 0, ene: 0 },
 
-    this._pendingStatAllocations.add(statKey);
+  draftTotal() {
+    return Object.values(this._draft).reduce((sum, value) => sum + value, 0);
+  },
+
+  // Đưa bản nháp về khớp số điểm còn lại thật (vd điểm bị đồng bộ giảm từ nơi khác).
+  clampDraft() {
+    let remaining = Math.max(0, Math.floor(Number(S.player?.unspentStatPoints) || 0));
+    for (const key of Object.keys(this._draft)) {
+      this._draft[key] = Math.min(this._draft[key], remaining);
+      remaining -= this._draft[key];
+    }
+  },
+
+  allocateStat(stat) {
+    this.adjustDraft(stat, 1);
+  },
+
+  adjustDraft(stat, delta) {
+    const statKey = String(stat || "").toLowerCase();
+    const player = S.player;
+    if (!player || !(statKey in this._draft) || this._pendingStatAllocations.size) return;
+    if (delta > 0 && this.draftTotal() >= Math.floor(Number(player.unspentStatPoints) || 0)) {
+      return UI.notify("Bạn không còn điểm tiềm năng.", "warning");
+    }
+    if (delta < 0 && this._draft[statKey] < 1) return;
+    this._draft[statKey] += delta > 0 ? 1 : -1;
     UI.update();
+  },
+
+  discardDraft() {
+    if (this._pendingStatAllocations.size) return;
+    for (const key of Object.keys(this._draft)) this._draft[key] = 0;
+    UI.update();
+  },
+
+  async saveDraft() {
+    const player = S.player;
+    if (!player || this._pendingStatAllocations.size || !this.draftTotal()) return;
+    if (!authToken) return UI.notify("Hãy đăng nhập BE.", "warning");
+    if (player.dead) return UI.notify("Không thể phân bổ thuộc tính khi đang trọng thương.", "warning");
+    this._pendingStatAllocations.add("save");
+    UI.update();
+    let saved = 0;
     try {
-      if (authToken) {
-        const response = await Net.mutate("POST", API.PATHS.player.allocateStats, { stat: statKey, amount: 1 });
+      for (const key of Object.keys(this._draft)) {
+        const amount = this._draft[key];
+        if (!amount) continue;
+        const response = await Net.mutate("POST", API.PATHS.player.allocateStats, { stat: key, amount });
         if (!response?.player) throw new Error(response?.error || "Máy chủ không trả về nhân vật mới.");
         Net.applyPlayerSnapshot(response.player, { render: false });
-      } else {
-        this.normalizePlayerStats(player);
-        player.stats[statKey] += 1;
-        player.unspentStatPoints = Math.max(0, Number(player.unspentStatPoints || 0) - 1);
-        player.maxHp = GAME_BALANCE.base.hp + player.stats.vit * GAME_BALANCE.stats.vit.maxHp;
-        player.maxMp = GAME_BALANCE.base.mp + player.stats.ene * GAME_BALANCE.stats.ene.maxMp;
-        player.hp = Math.min(Number(player.hp || 0), player.maxHp);
-        player.mp = Math.min(Number(player.mp || 0), player.maxMp);
+        this._draft[key] = 0;
+        saved += amount;
       }
-      UI.update();
-      UI.notify(`Đã cộng 1 điểm ${statKey.toUpperCase()}.`, "success");
+      UI.notify(`Đã lưu ${saved} điểm thuộc tính.`, "success");
     } catch (error) {
-      UI.notify(error.message || "Không thể phân bổ điểm thuộc tính.", "error");
+      UI.notify(error.message || "Không thể lưu điểm thuộc tính.", "error");
     } finally {
-      this._pendingStatAllocations.delete(statKey);
+      this._pendingStatAllocations.delete("save");
+      this.clampDraft();
       UI.update();
     }
   },

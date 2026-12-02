@@ -456,17 +456,26 @@ const UI = {
     const _i = (v) => Math.floor(Number(v) || 0);
     const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-    setTxt("r-str", _i(s.str));
-    setTxt("r-agi", _i(s.agi));
-    setTxt("r-vit", _i(s.vit));
-    setTxt("r-ene", _i(s.ene));
-    const unspentPoints = Math.max(0, _i(p.unspentStatPoints));
+    Cultivation.clampDraft();
+    const draft = Cultivation._draft;
+    for (const key of ["str", "agi", "vit", "ene"]) {
+      setTxt("r-" + key, _i(s[key]) + (draft[key] ? ` (+${draft[key]})` : ""));
+    }
+    const draftTotal = Cultivation.draftTotal();
+    const unspentPoints = Math.max(0, _i(p.unspentStatPoints) - draftTotal);
     setTxt("ui-unspent-points", unspentPoints);
     const allocationPending = Boolean(Cultivation?._pendingStatAllocations?.size);
     for (const button of document.querySelectorAll("[data-allocate-stat]")) {
       button.disabled = unspentPoints < 1 || allocationPending;
-      button.title = allocationPending ? "Đang cộng điểm…" : (unspentPoints < 1 ? "Không còn điểm tiềm năng" : "Cộng 1 điểm");
+      button.title = allocationPending ? "Đang lưu…" : (unspentPoints < 1 ? "Không còn điểm tiềm năng" : "Cộng 1 điểm (bấm Lưu để áp dụng)");
     }
+    for (const button of document.querySelectorAll("[data-deallocate-stat]")) {
+      button.disabled = !draft[button.dataset.deallocateStat] || allocationPending;
+      button.title = "Trừ 1 điểm đã chọn";
+    }
+    const saveBar = document.getElementById("stat-save-bar");
+    if (saveBar) saveBar.hidden = draftTotal < 1;
+    Auth.refreshDemoControls();
     setTxt("r-patk", _i(Combat.pAtk()));
     setTxt("r-matk", _i(Combat.mAtk()));
     setTxt("r-def", _i(Combat.pDef()));

@@ -3594,3 +3594,9 @@
 .profession-card span { font-size: 11px; opacity: 0.85; }
 .profession-card small { font-size: 11px; line-height: 1.4; opacity: 0.75; }
 .profession-error { margin: 0 14px 14px; color: #ff8a8a; font-size: 12px; }
+
+.stat-save-bar { display: flex; gap: 6px; margin: 4px 0; }
+.stat-save-bar[hidden] { display: none; }
+.stat-save-bar .sbtn { flex: 1; }
+.hud-setting-btn[hidden] { display: none; }
+.demo-register-err { min-height: 14px; margin-top: 4px; color: #ff8f8f; font-size: 11px; }
