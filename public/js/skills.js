@@ -670,6 +670,15 @@ const SkillSystem = {
     host.replaceChildren(strip, ...rows, saveBar);
   },
 
+  // Log phản hồi bị từ chối: cùng một thông báo chỉ hiện 1 lần / 2 giây để không spam khi giữ phím hoặc bấm liên tục.
+  _logOnce(key, text, gapMs = 2000) {
+    const now = Date.now();
+    this._logAt = this._logAt || {};
+    if (now - (this._logAt[key] || 0) < gapMs) return;
+    this._logAt[key] = now;
+    UI.log(text, "system");
+  },
+
   useSkill(slotIdx) {
     if (!socket?.connected || !Net._isOnline) return;
     const p = S.player;
@@ -693,12 +702,12 @@ const SkillSystem = {
     const offensive = this.isOffensive(skill);
     if (skill.cdLeft > 0) {
       this.playDeniedFeedback(slotIdx);
-      UI.log(`${skill.icon} ${skill.name} đang hồi chiêu! (${Math.ceil(skill.cdLeft / 60)}s)`, "system");
+      this._logOnce(`cd:${skill.code || skill.id}`, `${skill.icon} ${skill.name} đang hồi chiêu! (${Math.ceil(skill.cdLeft / 60)}s)`, 3000);
       return;
     }
     if ((p.mp || 0) < this.mpCost(skill)) {
       this.playDeniedFeedback(slotIdx);
-      UI.log("Không đủ linh lực!", "system");
+      this._logOnce("mp", "Không đủ linh lực!");
       return;
     }
 
@@ -724,11 +733,11 @@ const SkillSystem = {
           return UI.log("Đang áp sát mục tiêu…", "system");
         }
         this.playDeniedFeedback(slotIdx);
-        return UI.log(`Mục tiêu ngoài tầm kỹ năng (${Math.round(distance)}/${Math.round(maxRange)}). Hãy áp sát.`, "system");
+        return this._logOnce("range", `Mục tiêu ngoài tầm kỹ năng (${Math.round(distance)}/${Math.round(maxRange)}). Hãy áp sát.`);
       }
       if (Combat.skillNeedsSight(skill, p) && !Combat.hasClearShot(p, locked)) {
         this.playDeniedFeedback(slotIdx);
-        return UI.log("Có vật cản giữa bạn và mục tiêu.", "system");
+        return this._logOnce("los", "Có vật cản giữa bạn và mục tiêu.");
       }
       S.combatPending = true;
       const payload = { targetId: locked.id, skillCode: skill.code || skill.id || skill._beId, mapCode: S.mapCode };
@@ -741,9 +750,9 @@ const SkillSystem = {
           .sort((a, b) => dist(a.px, a.py, p.px, p.py) - dist(b.px, b.py, p.px, p.py))[0];
     if (!target) {
       this.playDeniedFeedback(slotIdx);
-      return UI.log(Combat.skillNeedsSight(skill, p)
+      return this._logOnce("notarget", Combat.skillNeedsSight(skill, p)
         ? "Không có mục tiêu trong tầm với đường bắn thông thoáng."
-        : "Không có mục tiêu trong tầm.", "system");
+        : "Không có mục tiêu trong tầm.");
     }
     S.target = target;
     S.combatPending = true;

@@ -81,6 +81,10 @@ const Net = {
               Net._markBasicCooldown(Number(response.error.details.remainingMs));
             } else if (response.error.code === "TARGET_OUT_OF_RANGE") {
               Net._markBasicCooldown(350); // vị trí lệch tạm thời: đừng gửi lại mỗi frame
+            } else if (response.error.code === "TARGET_OBSTRUCTED") {
+              Net._markBasicCooldown(700);
+              S.pursuit = null; // bị vật cản chặn: dừng theo đuổi thay vì lặp lại
+              if (S.player) S.player.combatMove = false;
             }
           }
           if (type === "map.change" && S.player) {
@@ -92,6 +96,8 @@ const Net = {
             UI.notify(response.error.message, "warning");
           } else if (["combat.attack", "combat.skill"].includes(type) && ["COOLDOWN_ACTIVE", "TARGET_OUT_OF_RANGE"].includes(response.error.code)) {
             // Chỉ là đồng bộ lại hồi chiêu với server (đã ghi nhận ở trên): không in log gây nhiễu.
+          } else if (response.error.code === "TARGET_OBSTRUCTED") {
+            Net._logThrottled("obstructed", `⚠ ${response.error.message}`);
           } else {
             UI.log(`⚠ ${response.error.message}`, "system");
           }
@@ -128,6 +134,15 @@ const Net = {
   },
 
   // BE từ chối kỹ năng: đồng bộ hồi chiêu thật, hoặc tạm khóa ô để Tự Động không gửi lại mỗi frame.
+  // Cùng một cảnh báo chỉ in 1 lần / 4 giây (tránh spam khi bị chặn địa hình/vật cản lặp lại).
+  _logThrottled(key, text, gapMs = 4000) {
+    const now = Date.now();
+    this._logThrottleAt = this._logThrottleAt || {};
+    if (now - (this._logThrottleAt[key] || 0) < gapMs) return;
+    this._logThrottleAt[key] = now;
+    UI.log(text, "system");
+  },
+
   _throttleRejectedSkill(skillCode, error = {}) {
     const skill = Net._playerSkill(skillCode);
     if (!skill) return;
@@ -135,6 +150,7 @@ const Net = {
     if (error.code === "COOLDOWN_ACTIVE" && remainingMs > 0) Net._markSkillCooldown(skillCode, remainingMs);
     else if (["SKILL_NOT_LEARNED", "SKILL_NOT_EQUIPPED", "SKILL_ROOT_MISMATCH"].includes(error.code)) skill.cdLeft = Math.ceil(10000 / 16);
     else if (error.code === "INSUFFICIENT_MP") skill.cdLeft = Math.max(Number(skill.cdLeft) || 0, Math.ceil(1000 / 16));
+    else if (["TARGET_OBSTRUCTED", "TARGET_OUT_OF_RANGE"].includes(error.code)) skill.cdLeft = Math.max(Number(skill.cdLeft) || 0, Math.ceil(500 / 16));
   },
 
   _requestKey(method, path, body) {
@@ -705,7 +721,13 @@ const Net = {
       socket.on("movement_corrected", ({ x, y, reason }) => {
         if (!S.player || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return;
         MovementFeedback.reconcile(S.player, Number(x), Number(y));
-        if (reason) UI.log(`⚠ ${reason}`, "system");
+        if (reason) Net._logThrottled("move-corrected", `⚠ ${reason}`);
+        // Bị địa hình chặn: bỏ lộ trình đang đi để không đẩy tiếp vào chỗ chặn rồi bị kéo lại liên tục.
+        if (/địa hình/i.test(String(reason || ""))) {
+          World.cancelPlayerMove(S.player);
+          S.player.combatMove = false;
+          S.pursuit = null;
+        }
       });
 
       socket.on("player_map", (data) => {
@@ -822,7 +844,8 @@ const Net = {
       socket.on("player_pk_lock", ({ pkLockedUntil } = {}) => {
         S.pkLockedUntil = Number(pkLockedUntil || 0);
         Combat.updatePkButton?.();
-        UI.log("⚔ Vừa giao chiến PvP: 15 phút nữa mới được về Tu luyện.", "system");
+        const lockMin = Math.max(1, Math.ceil(Math.max(0, Number(pkLockedUntil || 0) - Date.now()) / 60000));
+        UI.log(`⚔ Vừa giao chiến PvP: ${lockMin} phút nữa mới được về Tu luyện.`, "system");
       });
 
       socket.on("player_pk_mode", ({ id, pkMode } = {}) => {
