@@ -41,15 +41,21 @@ function update(dt) {
     SkillSystem.tickCooldowns(dt);
     const active = document.activeElement;
     const isTyping = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") && active.id === "chat-inp" && active.offsetParent !== null;
-    const modalOpen =
+    // Hội thoại/cửa hàng NPC chặn hẳn mọi hành động; hành trang, nhiệm vụ, thư... chỉ chặn điều khiển tay
+    // (di chuyển, Space) để chế độ tự động đánh vẫn chạy khi mở các bảng này.
+    const blockingModalOpen =
       Boolean(document.getElementById("shop-modal")?.classList.contains("open")) ||
-      Boolean(document.getElementById("dialog-modal")?.classList.contains("open")) ||
+      Boolean(document.getElementById("dialog-modal")?.classList.contains("open"));
+    const panelOpen =
       (document.getElementById("kpah-menu-modal")?.style.display === "flex") ||
       (document.getElementById("quest-modal")?.style.display === "flex") ||
       (document.getElementById("mail-modal")?.style.display === "flex") ||
       (document.getElementById("hub-modal")?.style.display === "flex");
+    const modalOpen = blockingModalOpen || (panelOpen && !S.autoFight);
+    const manualBlocked = panelOpen;
     if (!p.dead && !modalOpen && !isTyping) {
-      const movementInput = World.movementVector(Input.keys);
+      const movementInput = manualBlocked ? { dx: 0, dy: 0, active: false } : World.movementVector(Input.keys);
+      const spaceHeld = !manualBlocked && Boolean(Input.keys["Space"]);
       let dx = movementInput.dx;
       let dy = movementInput.dy;
 
@@ -59,22 +65,21 @@ function update(dt) {
         World.cancelPlayerMove(p);
         p.combatMove = false;
         p._spaceApproachTargetId = null;
+        S.pursuit = null; // tự điều khiển thì hủy theo đuổi
       } else {
         // Client chỉ điều hướng; server vẫn quyết định phạm vi, hit và sát thương.
+        Combat.validateTarget();
+        if (S.pursuit && (!S.target || S.target.id !== S.pursuit.targetId)) S.pursuit = null;
         if (p.combatMove && (!S.target || S.target.dead)) p.combatMove = false;
         if (S.autoFight && (!S.target || S.target.dead)) {
           // Auto chỉ săn trong bãi đã chốt lúc bật; bãi biến mất (đổi map) thì chốt lại bãi gần nhất.
           if (!S.autoPack || !S.monsters.some((m) => m && autoPackKey(m) === S.autoPack.key)) S.autoPack = pickNearestAutoPack(p);
-          let nearest = null;
-          let nearestDistance = Infinity;
-          for (const m of S.monsters) {
-            if (!m || m.dead || !S.autoPack || autoPackKey(m) !== S.autoPack.key) continue;
-            const d = dist(m.px, m.py, p.px, p.py);
-            if (d < nearestDistance) {
-              nearest = m;
-              nearestDistance = d;
-            }
-          }
+          const packMonsters = S.monsters.filter((m) => m && !m.dead && S.autoPack && autoPackKey(m) === S.autoPack.key);
+          // Quái ít máu nhất trong vùng quanh nhân vật; không có ai gần thì lấy con gần nhất cả bãi.
+          const nearby = packMonsters.filter((m) => dist(m.px, m.py, p.px, p.py) <= 60);
+          const nearest = nearby.length
+            ? Combat.pickWeakest(nearby, p)
+            : packMonsters.reduce((best, m) => (!best || dist(m.px, m.py, p.px, p.py) < dist(best.px, best.py, p.px, p.py) ? m : best), null);
           S.target = nearest;
           // Cả bãi đang chờ hồi sinh: về tâm bãi đứng chờ, không lang thang sang bãi khác.
           if (!nearest && S.autoPack && !p.movePath?.length && !p.targetMovePos
@@ -86,7 +91,7 @@ function update(dt) {
         }
 
         if (S.target?.dead || !S.target) p._spaceApproachTargetId = null;
-        if (Input.keys["Space"] && S.target && !S.target.dead) {
+        if (spaceHeld && S.target && !S.target.dead) {
           if (!Combat.canReachWithBasic(p, S.target)) {
             p._spaceApproachTargetId = S.target.id;
             if (World.shouldReplanCombatApproach(p, S.target, Date.now())) {
@@ -96,8 +101,9 @@ function update(dt) {
         }
 
         const spaceApproachTarget = S.target && p._spaceApproachTargetId === S.target.id ? S.target : null;
-        const combatTarget = S.target && !S.target.dead && (S.autoFight || p.combatMove || spaceApproachTarget) ? S.target : null;
-        const stopRange = Combat.basicRange(p) * 0.86;
+        const combatTarget = S.target && !S.target.dead && (S.autoFight || p.combatMove || spaceApproachTarget || S.pursuit) ? S.target : null;
+        const pursuitSkill = S.pursuit?.kind === "skill" ? SkillSystem.slotSkill(p, S.pursuit.slot) : null;
+        const stopRange = pursuitSkill ? Combat.skillRange(pursuitSkill, p) * 0.9 : Combat.basicRange(p) * 0.86;
         if (combatTarget) {
           if (!Combat.canReachWithBasic(p, combatTarget, stopRange)) {
             if (World.shouldReplanCombatApproach(p, combatTarget, Date.now())) {
@@ -194,22 +200,33 @@ function update(dt) {
       Inventory.tickAutoHeal(dt);
 
       let combatActionThisTick = false;
-      if ((Input.keys["Space"] || p._spaceApproachTargetId) && S.atkCd <= 0) {
+      // Theo đuổi mục tiêu: tới tầm thì tung kỹ năng đã chọn / đánh thường.
+      if (S.pursuit && S.target && !S.target.dead) {
+        const pursuit = S.pursuit;
+        if (pursuit.kind === "skill") {
+          const skill = SkillSystem.slotSkill(p, pursuit.slot);
+          if (!skill) S.pursuit = null;
+          else if (Combat.distanceTo(S.target) <= Combat.skillRange(skill, p) && !S.combatPending && !(S.combatGcd > 0)) {
+            S.pursuit = pursuit.resume || null;
+            SkillSystem.useSkill(pursuit.slot);
+            combatActionThisTick = true;
+          }
+        } else if (Combat.canReachWithBasic(p, S.target) && S.atkCd <= 0 && Date.now() >= (S.atkReadyAt || 0)) {
+          Combat.attackTarget(S.target);
+          combatActionThisTick = true;
+        }
+      }
+      if ((spaceHeld || p._spaceApproachTargetId) && S.atkCd <= 0) {
         const attackRange = Combat.basicRange(S.player);
         let best = (S.target && !S.target.dead && Combat.canReachWithBasic(p, S.target)) ? S.target : null;
-        if (!best && !p._spaceApproachTargetId) {
-          let bd = attackRange;
-          for (const m of S.monsters) {
-            if (!m.dead) {
-              const d = dist(m.px, m.py, p.px, p.py);
-              if (d < bd && Combat.canReachWithBasic(p, m, bd)) { bd = d; best = m; }
-            }
-          }
+        const lockedPlayer = Combat.isPlayerTarget(S.target);
+        if (!best && !p._spaceApproachTargetId && !lockedPlayer) {
+          best = Combat.pickWeakest(S.monsters.filter((m) => !m.dead && dist(m.px, m.py, p.px, p.py) < attackRange && Combat.canReachWithBasic(p, m, attackRange)), p);
         }
         if (best) {
           S.target = best;
           const pendingBeforeAttack = S.combatPending;
-          Combat.attack(best);
+          Combat.attackTarget(best);
           combatActionThisTick = S.atkCd > 0 || (!pendingBeforeAttack && S.combatPending);
           if (p._spaceApproachTargetId === best.id && (S.combatPending || S.atkCd > 0)) p._spaceApproachTargetId = null;
         }
@@ -217,19 +234,13 @@ function update(dt) {
       if (S.autoFight) {
         const attackRange = Combat.basicRange(S.player);
         let best = (S.target && !S.target.dead && Combat.canReachWithBasic(p, S.target)) ? S.target : null;
-        if (!best) {
-          let bd = attackRange;
-          for (const m of S.monsters) {
-            if (!m.dead) {
-              const d = dist(m.px, m.py, p.px, p.py);
-              if (d < bd && Combat.canReachWithBasic(p, m, bd)) { bd = d; best = m; }
-            }
-          }
+        if (!best && !Combat.isPlayerTarget(S.target)) {
+          best = Combat.pickWeakest(S.monsters.filter((m) => !m.dead && dist(m.px, m.py, p.px, p.py) < attackRange && Combat.canReachWithBasic(p, m, attackRange)), p);
         }
         if (best && !combatActionThisTick) {
           S.target = best;
           const castSkill = SkillSystem.tryAutoSkill?.(best) || false;
-          if (!castSkill && S.atkCd <= 0 && Date.now() >= (S.atkReadyAt || 0)) Combat.attack(best);
+          if (!castSkill && S.atkCd <= 0 && Date.now() >= (S.atkReadyAt || 0)) Combat.attackTarget(best);
         }
       }
       // p.px/p.py luôn được đồng bộ từ p.x/p.y ở ngay phía trên; gọi trực tiếp
@@ -277,6 +288,30 @@ function loop(ts) {
   Render.frame(timing.frameDelta, timing.alpha, ts);
   requestAnimationFrame(loop);
 }
+
+// Chuyển sang tab khác: trình duyệt dừng requestAnimationFrame nên game loop (kể cả tự động đánh) bị đứng.
+// Khi tab ẩn, dùng bộ đếm giờ để chạy logic (không vẽ) với thời gian thực đã trôi qua.
+let hiddenTickTimer = null;
+let hiddenTickAt = 0;
+function hiddenTick() {
+  const now = performance.now();
+  const elapsed = Math.min(2000, Math.max(0, now - hiddenTickAt));
+  hiddenTickAt = now;
+  const steps = Math.min(125, Math.floor(elapsed / gameClock.stepMs));
+  for (let step = 0; step < steps; step += 1) update(gameClock.stepMs);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (hiddenTickTimer === null) {
+      hiddenTickAt = performance.now();
+      hiddenTickTimer = setInterval(hiddenTick, 250);
+    }
+  } else if (hiddenTickTimer !== null) {
+    clearInterval(hiddenTickTimer);
+    hiddenTickTimer = null;
+    gameClock.reset(performance.now());
+  }
+});
 
 // ════════════════════════════════════════════════════════════
 // §16 · CHARACTER CREATE

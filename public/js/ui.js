@@ -109,7 +109,7 @@ const UI = {
     if (type === "MATERIAL" || type === "HERB") return "icon-herb";
     if (type === "LINDAN" || type === "BREAKTHROUGH_PILL") return "icon-pill";
     if (type === "POTION" || type === "CONSUME") {
-      if (Number(item.healHp) > 0) return "icon-potion-hp";
+      if (Number(item.healHp) > 0 || Number(item.regenHpPerSec) > 0) return "icon-potion-hp";
       if (Number(item.healMp) > 0) return "icon-potion-mp";
       return "icon-pill";
     }
@@ -132,7 +132,9 @@ const UI = {
       return icon;
     }
     const rawCustom = item && (item.img || (typeof item.icon === "string" && (item.icon.includes("/") || item.icon.endsWith(".png") || item.icon.endsWith(".svg")) ? item.icon : ""));
-    const customImg = this.itemImageSource(rawCustom);
+    const catalogCode = item?.itemCode || item?.id;
+    const customImg = this.itemImageSource(rawCustom)
+      || this.itemImageSource(catalogCode ? `./assets/items/catalog-v2/${String(catalogCode).toLowerCase()}.png` : "");
     const artClass = customImg ? "item-image-icon" : `${this.pixelIconClass(item, slotHint)} item-art-icon`;
     icon.className = `pixel-icon ${artClass}${extraClass ? ` ${extraClass}` : ""}`;
     icon.setAttribute("aria-hidden", "true");
@@ -365,7 +367,7 @@ const UI = {
       elemEl.className = `target-badge elem elem-${String(elem).toLowerCase()}`;
     }
     const avatar = document.getElementById("target-avatar");
-    if (avatar) avatar.textContent = target.icon || "👾";
+    if (avatar) avatar.textContent = target.icon || (Combat.isPlayerTarget(target) ? "🧑" : "👾");
     const hp = Math.max(0, Math.floor(Number(target.hp ?? target.maxHp ?? 100)));
     const maxHp = Math.max(1, Math.floor(Number(target.maxHp) || 100));
     const hpBar = document.getElementById("target-hp-bar");
@@ -608,6 +610,7 @@ const UI = {
       if (type === "LINDAN" && item.tuViLinhCanVal > 0) add("Tu vi linh căn", signed(Math.floor(item.tuViLinhCanVal)));
       if (["POTION", "CONSUME"].includes(type)) {
         if (item.healHp > 0) add("Hồi HP", signed(Math.floor(item.healHp)));
+        if (item.regenHpPerSec > 0) add("Hồi HP dần", `${Math.floor(item.regenHpPerSec)}/giây × ${Math.floor(item.regenDurationSec || 10)}s`);
         if (item.healMp > 0) add("Hồi MP", signed(Math.floor(item.healMp)));
         if (item.statBoost > 0) add(`${labels[item.statKey || "str"] || item.statKey} vĩnh viễn`, signed(Math.floor(item.statBoost)));
       }
@@ -774,17 +777,12 @@ const UI = {
     if (detail) {
       detail.hidden = !selected;
       detail.replaceChildren(...(selected ? [this.itemDetailsContent(selected)] : []));
-      if (selected && (selected.type || selected.loai) === "EQUIPMENT" && selected.instanceId && typeof ForgeUI !== "undefined") {
-        const forgeBtn = document.createElement("button");
-        forgeBtn.type = "button";
-        forgeBtn.className = "sbtn";
-        forgeBtn.style.cssText = "margin-top:6px;width:100%";
-        forgeBtn.textContent = "⚒️ Cường Hóa tại Lò Rèn";
-        forgeBtn.onclick = () => {
-          UI.toggleKpahMenu();
-          ForgeUI.open(selected.instanceId);
-        };
-        detail.appendChild(forgeBtn);
+      if (selected && (selected.type || selected.loai) === "EQUIPMENT" && selected.instanceId) {
+        const forgeHint = document.createElement("small");
+        forgeHint.className = "inv-forge-hint";
+        forgeHint.style.cssText = "display:block;margin-top:6px;opacity:.75";
+        forgeHint.textContent = "⚒️ Cường hóa trang bị tại Thợ Rèn ở thành.";
+        detail.appendChild(forgeHint);
       }
       if (selected && selected.currency !== "LINH_THACH" && Number(selected.giaBan) > 0) {
         const sellBtn = document.createElement("button");

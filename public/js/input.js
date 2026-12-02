@@ -116,10 +116,6 @@ const Input = {
         e.preventDefault();
         UI.toggleKpahMenu();
       }
-      if (!e.repeat && !isFormControl && e.code === "KeyL" && typeof AlchemyUI !== "undefined") {
-        e.preventDefault();
-        AlchemyUI.toggle?.();
-      }
       if (!e.repeat && e.code === "Tab" && !isFormControl) {
         e.preventDefault();
         const player = S.player;
@@ -208,13 +204,19 @@ const Input = {
     // PvP: click another player when either side is in Tàn sát; server enforces map safety and range.
     for (const p of S.players?.values?.() || []) {
       if (!(Number(p.hp) > 0) || dist(p.px, p.py, wx, wy) >= 20) continue;
-      if (S.pkMode !== "TAN_SAT" && p.pkMode !== "TAN_SAT") continue;
+      if (!Combat.canAttackPlayer(p)) {
+        UI.notify("Bật chế độ Tàn sát để chọn người đang Tu luyện làm mục tiêu.", "warning");
+        return;
+      }
       World.clearPendingNpcInteraction?.();
-      if (S.player && Combat.canReachWithBasic(S.player, p)) {
+      S.target = p; // đòn thường / kỹ năng / auto đều nhắm vào người này
+      if (S.player) {
+        S.player._spaceApproachTargetId = null;
         World.cancelPlayerMove(S.player);
-        Combat.attackPlayer(p);
-      } else if (S.player && !World.planPlayerMove(S.player, p.px / CFG.TS, p.py / CFG.TS)) {
-        UI.notify("Không tìm được đường đến người chơi này.", "warning");
+        const inRange = Combat.canReachWithBasic(S.player, p);
+        S.player.combatMove = !inRange;
+        if (inRange) Combat.attackPlayer(p);
+        else World.planCombatApproach(S.player, p, Date.now());
       }
       return;
     }
@@ -247,6 +249,7 @@ const Input = {
       if (clickTx >= 0 && clickTy >= 0 && clickTx < S.mapW && clickTy < S.mapH) {
         World.clearPendingNpcInteraction?.();
         S.target = null;
+        S.pursuit = null;
         S.player.combatMove = false;
         S.player._spaceApproachTargetId = null;
         if (!World.planPlayerMove(S.player, wx, wy)) {

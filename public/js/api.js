@@ -73,7 +73,7 @@ const API = Object.freeze({
       allocateStats: "/api/player/stats/allocate", respawn: "/api/player/respawn", absorb: "/api/player/cultivation/absorb", breakthrough: "/api/player/cultivation/breakthrough",
       useItem: "/api/player/inventory/use", buy: "/api/player/shop/buy", sell: "/api/player/shop/sell",
       sellBatch: "/api/player/shop/sell-batch", sortInventory: "/api/player/inventory/sort",
-      learnSkill: "/api/player/skills/learn", equipSkills: "/api/player/skills/equip", equipItem: "/api/player/equipment/equip", unequipItem: "/api/player/equipment/unequip",
+      learnSkill: "/api/player/skills/learn", upgradeSkill: "/api/player/skills/upgrade",equipSkills: "/api/player/skills/equip", equipItem: "/api/player/equipment/equip", unequipItem: "/api/player/equipment/unequip",
     },
     shop: {
       premium: "/api/shop/premium",

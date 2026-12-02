@@ -79,6 +79,8 @@ const GameData = {
 			// Consumable
 			healHp: item.healHp || item.hpHoi || 0,
 			healMp: item.healMp || item.mpHoi || 0,
+			regenHpPerSec: Number(item.regenHpPerSec || 0),
+			regenDurationSec: Number(item.regenDurationSec || 0),
 			statBoost: item.statBoost || 0,
 			// Economy
 			currency: String(item.currency || "XU").toUpperCase() === "LINH_THACH" ? "LINH_THACH" : "XU",

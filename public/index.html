@@ -351,8 +351,6 @@
         <div class="bottom-btns" role="group" aria-label="Thao tác nhanh trong game">
           <button class="kpah-btn" type="button" aria-label="Mở nhân vật và hành trang" title="Nhân vật và hành trang" onclick="UI.toggleKpahMenu()"><span class="pixel-icon icon-bag" aria-hidden="true"></span><span class="hub-btn-label">Hành Trang</span></button>
           <button class="kpah-btn" type="button" aria-label="Mở sổ nhiệm vụ" title="Nhiệm vụ (Q)" onclick="QuestUI.toggle()"><span class="pixel-icon icon-quest" aria-hidden="true"></span><span class="hub-btn-label">Nhiệm Vụ</span><kbd>Q</kbd></button>
-          <button class="kpah-btn" type="button" aria-label="Mở Lò Luyện Đan" title="Lò Luyện Đan (L)" onclick="AlchemyUI.open()"><span aria-hidden="true">🔥</span><span class="hub-btn-label">Luyện Đan</span><kbd>L</kbd></button>
-          <button class="kpah-btn" type="button" aria-label="Mở Lò Rèn Cường Hóa" title="Lò Rèn Cường Hóa" onclick="ForgeUI.open()"><span aria-hidden="true">⚒️</span><span class="hub-btn-label">Lò Rèn</span></button>
           <button class="kpah-btn" type="button" aria-label="Mở hộp thư" title="Hộp Thư Tu Sĩ" onclick="GameHub.openMail()"><span aria-hidden="true">✉️</span><span class="hub-btn-label">Hộp Thư</span><span class="hub-badge" id="mail-badge" hidden>0</span></button>
           <button class="kpah-btn" type="button" aria-label="Mở phúc lợi và điểm danh" title="Phúc Lợi · Điểm Danh" onclick="GameHub.openHub('checkin')"><span aria-hidden="true">🎁</span><span class="hub-btn-label">Phúc Lợi</span><span class="hub-dot" id="hub-badge" hidden></span></button>
           <button class="kpah-btn" type="button" aria-label="Mở Kỳ Trân Các" title="Kỳ Trân Các (Linh Thạch)" onclick="GameHub.openHub('premium')"><span aria-hidden="true">💠</span><span class="hub-btn-label">Kỳ Trân</span></button>
@@ -414,8 +412,6 @@
               <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:5px;">
                 <button class="sbtn" onclick="Cultivation.absorbStone()">Hấp Thu</button>
                 <button class="sbtn" onclick="Cultivation.tryBreakthrough()">Phá Cảnh</button>
-                <button class="sbtn" onclick="UI.toggleKpahMenu(); AlchemyUI.open()">Luyện Đan</button>
-                <button class="sbtn" onclick="UI.toggleKpahMenu(); ForgeUI.open()">Lò Rèn</button>
                 <button class="sbtn" onclick="Net.saveNow()">Lưu</button>
               </div>
             </div>
@@ -510,7 +506,8 @@
           <button type="button" class="sbtn shop-tab-btn" data-shop-cat="ALL" onclick="Shop.setCategory('ALL')">Tất Cả</button>
           <button type="button" class="sbtn shop-tab-btn" data-shop-cat="EQUIPMENT" onclick="Shop.setCategory('EQUIPMENT')">Trang Bị</button>
           <button type="button" class="sbtn shop-tab-btn" data-shop-cat="ALCHEMY" onclick="Shop.setCategory('ALCHEMY')">Đan & Nguyên Liệu</button>
-          <button type="button" id="shop-alchemy-shortcut" class="sbtn shop-alchemy-btn" onclick="Shop.close(); AlchemyUI.open()">🔥 Lò Luyện Đan</button>
+          <button type="button" id="shop-forge-shortcut" class="sbtn shop-alchemy-btn" hidden onclick="Shop.close(); ForgeUI.open()">⚒️ Lò Rèn Cường Hóa</button>
+          <button type="button" id="shop-alchemy-shortcut" class="sbtn shop-alchemy-btn" hidden onclick="Shop.close(); AlchemyUI.open()">🔥 Lò Luyện Đan</button>
         </div>
         <div class="shop-cols">
           <div class="shop-col" id="shop-buy-list">

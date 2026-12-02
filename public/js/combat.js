@@ -32,11 +32,26 @@ const Combat = {
     return (!["staff", "spear", "bow", "crossbow"].includes(style) && !isRangedProf) || this.hasClearShot(player, target);
   },
 
-  // Cầm vũ khí tầm xa: kỹ năng tấn công bắn xa ít nhất bằng đòn thường. Phải khớp skillRange ở BE.
+  // Tầm đánh theo NGHỀ — phải khớp PROFESSION_RANGE ở BE (gameplay-service.js).
+  PROFESSION_RANGE: {
+    MELEE: { basic: 20, skill: { lo: 3, hi: 5, min: 35, max: 40 } },
+    ARCHER: { basic: 65, skill: { lo: 10, hi: 14, min: 84.5, max: 104 } },
+    MAGE: { basic: 71.5, skill: { lo: 8, hi: 10, min: 104, max: 117 } },
+  },
+
   skillRange(skill, player = S.player) {
-    const base = Math.max(1, Number(skill?.range || 5)) * CFG.SKILL_RANGE_SCALE;
-    const ranged = ["staff", "bow", "crossbow"].includes(player?.equipment?.weapon?.basicAttack?.style);
-    return ranged ? Math.max(base, this.basicRange(player)) : base;
+    const raw = Math.max(1, Number(skill?.range || 5));
+    const prof = this.PROFESSION_RANGE[player?.profession];
+    if (prof) {
+      const { lo, hi, min, max } = prof.skill;
+      // Khớp BE: tuyệt kỹ (tầng 5) và Trấn Phái đỉnh cao (_BT_) đạt tầm tối đa của nghề.
+      if (Number(skill?.tier) >= 5 || /_BT_/.test(String(skill?.code || ""))) return max * CFG.TS;
+      const t = Math.min(1, Math.max(0, (raw - lo) / (hi - lo)));
+      return (min + (max - min) * t) * CFG.TS;
+    }
+    const base = raw * CFG.SKILL_RANGE_SCALE;
+    const weaponRanged = ["staff", "bow", "crossbow"].includes(player?.equipment?.weapon?.basicAttack?.style);
+    return weaponRanged ? Math.max(base, this.basicRange(player)) : base;
   },
 
   // Khớp BE: cầm vũ khí xa thì kỹ năng cũng cần đường bắn thông thoáng.
@@ -46,10 +61,10 @@ const Combat = {
   },
 
   basicRange(player = S.player) {
+    const prof = this.PROFESSION_RANGE[player?.profession];
+    if (prof) return prof.basic * CFG.TS;
     const range = player?.equipment?.weapon?.basicAttack?.range;
     if (Number.isFinite(range) && range > 0) return range;
-    if (player?.profession === "ARCHER") return 10 * CFG.TS;
-    if (player?.profession === "MAGE") return 9 * CFG.TS;
     return CFG.BASIC_ATTACK_RANGE * CFG.TS + (CFG.ATTACK_RANGE_PADDING || 0);
   },
   // ── Hệ thống Vai Trò (Role) dựa trên thuộc tính ──
@@ -195,6 +210,69 @@ const Combat = {
   },
 
   // PvP: server decides map safety, flags, range and damage; client only animates and sends the intent.
+  // ── Hệ thống mục tiêu thống nhất: S.target là quái HOẶC người chơi khác (PK) ──
+  isPlayerTarget(t) { return Boolean(t) && S.players?.get?.(t.id) === t; },
+
+  // Người chơi chỉ bị đánh khi còn sống và một trong hai bên đang Tàn sát.
+  canAttackPlayer(p) {
+    return Number(p?.hp) > 0 && (S.pkMode === "TAN_SAT" || p.pkMode === "TAN_SAT");
+  },
+
+  // Khoảng cách (đơn vị thế giới) từ nhân vật đến mục tiêu — dùng vị trí logic mới nhất từ server.
+  distanceTo(t) {
+    return t && S.player ? dist(S.player.px, S.player.py, t.px, t.py) : Infinity;
+  },
+
+  // Dọn mục tiêu không còn hợp lệ (quái chết, người chơi rời map/chết/không còn PK được).
+  validateTarget() {
+    const t = S.target;
+    if (!t) return;
+    if (this.isPlayerTarget(t)) {
+      if (!this.canAttackPlayer(t)) S.target = null;
+    } else if (t.dead) S.target = null;
+  },
+
+  // Đòn thường lên mục tiêu (mặc định: mục tiêu đang chọn), tự chọn đúng loại quái / người chơi.
+  // Chưa trong tầm thì chạy vào tầm rồi đánh (theo đuổi) — dùng cho nút "Đánh" ở HUD mục tiêu.
+  attackTarget(t = S.target) {
+    if (!t || t.dead) return UI.log("Chưa chọn mục tiêu.", "system");
+    if (!S.player) return;
+    if (!this.canReachWithBasic(S.player, t)) {
+      UI.log("Đang áp sát mục tiêu…", "system");
+      this.startPursuit({ kind: "basic" }, t);
+      return;
+    }
+    if (this.isPlayerTarget(t)) this.attackPlayer(t);
+    else this.attack(t);
+  },
+
+  // ── Theo đuổi mục tiêu: chạy vào tầm hành động rồi tự tấn công / tung kỹ năng ──
+  // action = { kind: "basic" } (đánh thường liên tục tới khi mục tiêu hết) hoặc { kind: "skill", slot } (tung 1 lần).
+  startPursuit(action, target = S.target) {
+    const p = S.player;
+    if (!p || !target || target.dead) return false;
+    S.pursuit = { ...action, targetId: target.id };
+    p._spaceApproachTargetId = null;
+    World.cancelPlayerMove(p);
+    p.combatMove = true;
+    World.planCombatApproach(p, target, Date.now());
+    return true;
+  },
+
+  cancelPursuit() { S.pursuit = null; },
+
+  // Auto: ưu tiên quái ít máu nhất, hòa thì gần nhất.
+  pickWeakest(monsters, from = S.player) {
+    let best = null;
+    for (const m of monsters) {
+      if (!m || m.dead) continue;
+      const hp = Number(m.hp) || 0;
+      const d = dist(m.px, m.py, from.px, from.py);
+      if (!best || hp < best.hp || (hp === best.hp && d < best.d)) best = { m, hp, d };
+    }
+    return best?.m || null;
+  },
+
   attackPlayer(p) {
     if (!socket?.connected || !Net._isOnline || !p || !S.player) return;
     if (S.player.dead || S.atkCd > 0 || S.combatGcd > 0 || S.combatPending || !(Number(p.hp) > 0)) return;
@@ -269,20 +347,6 @@ const Combat = {
       Combat.dropLoot(m);
     }
 
-  },
-
-  attackTarget() {
-    const target = S.target;
-    if (!target || target.dead) return UI.log("Chưa chọn mục tiêu.", "system");
-    const range = this.basicRange();
-    if (dist(target.px, target.py, S.player.px, S.player.py) > range) {
-      World.cancelPlayerMove(S.player);
-      S.player.combatMove = false;
-      S.player._spaceApproachTargetId = target.id;
-      UI.log("Đang áp sát mục tiêu…", "system");
-      return;
-    }
-    this.attack(target);
   },
 
   dropLoot(m) {

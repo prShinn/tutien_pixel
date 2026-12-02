@@ -377,18 +377,18 @@ const Render = {
     if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "front", positionForCaster, ds);
 
     // KPAH Name Tags & HP Bar
-    ctx.font = "bold 6px monospace";
+    ctx.font = "bold 3.5px monospace";
     ctx.textAlign = "center";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 0.6;
 
     // Vẽ tên người chơi
-    const playerLabelY = localPosition.y - cy - CFG.ACTOR_H - 7;
-    ctx.strokeStyle = "#000"; ctx.strokeText(p.name, localPosition.x - cx, playerLabelY);
-    ctx.fillStyle = S.pkMode === "TAN_SAT" ? "#ff5a4e" : tint; ctx.fillText(p.name, localPosition.x - cx, playerLabelY);
+    const playerLabelY = localPosition.y - cy - CFG.ACTOR_H - 2.5;
+    ctx.strokeStyle = "#000"; ctx.strokeText(Render.shortName(p.name), localPosition.x - cx, playerLabelY);
+    ctx.fillStyle = S.pkMode === "TAN_SAT" ? "#ff5a4e" : tint; ctx.fillText(Render.shortName(p.name), localPosition.x - cx, playerLabelY);
 
     // Vẽ thanh máu mini cho người chơi
     const pw = CFG.ACTOR_W;
-    const playerBarY = localPosition.y - cy - CFG.ACTOR_H - 4;
+    const playerBarY = localPosition.y - cy - CFG.ACTOR_H - 1;
     ctx.fillStyle = "#111"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw, 2);
     ctx.fillStyle = "#cc2222"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw * (Math.max(0, p.hp)/Math.max(1, p.maxHp)), 2);
 
@@ -672,7 +672,14 @@ const Render = {
     female: { idle: [0.73, 0.77], walk: [[0.71, 0.63], [0.66, 0.60], [0.67, 0.64], [0.66, 0.59]], strike: [0.80, 0.50] },
   },
 
-  drawHeldWeapon(pivotX, pivotY, actor, style, tint, attackProgress, reduceMotion, mirrored = false) {
+  // Nâng vũ khí so với tay nhân vật (px): kiếm giữ nguyên, cung/nỏ/trượng nâng nửa mức.
+  weaponLift(style) {
+    if (style === "sword") return 0;
+    if (style === "bow" || style === "crossbow" || style === "staff") return 1.5;
+    return 3;
+  },
+
+  drawHeldWeapon(pivotX,pivotY, actor, style, tint, attackProgress, reduceMotion, mirrored = false) {
     const attacking = attackProgress !== null;
     if (style === "fist" && !attacking) return;
     const progress = attacking && reduceMotion ? 0.48 : (attackProgress ?? 0);
@@ -682,8 +689,9 @@ const Render = {
     const recoveryPhase = Math.max(0, (progress - 0.56) / 0.44);
     const windup = windupPhase * windupPhase * (3 - 2 * windupPhase);
     const recovery = recoveryPhase * recoveryPhase * (3 - 2 * recoveryPhase);
-    const up = actor.direction === "up";
-    const down = actor.direction === "down";
+    // Vũ khí không đổi tư thế theo hướng lên/xuống: luôn dùng tư thế ngang như khi quay trái/phải.
+    const up = false;
+    const down = false;
     const colors = {
       dark: "#211d25",
       metal: "#d8d1b8",
@@ -951,7 +959,7 @@ const Render = {
     const bodyX = sx + facingX * attackMotion * 2.5;
     const bodyY = sy - bob + facingY * attackMotion * 2 + (CFG.ACTOR_FOOT_OFFSET || 0);
     const weaponProgress = activeAction === "attack" ? attackProgress : null;
-    const weaponBehind = actor?.direction === "up";
+    const weaponBehind = false; // vũ khí luôn vẽ phía trước nhân vật, kể cả khi quay lên
     
     // Nếu đạo hữu muốn dùng ảnh và tải thành công:
     if (imgToDraw) {
@@ -1022,7 +1030,7 @@ const Render = {
         : spriteFrame.row === 1 ? grip.walk[spriteFrame.col % grip.walk.length]
           : spriteFrame.row === 2 && activeAction === "attack" ? grip.strike : grip.idle;
       const handX = (hand[0] - 0.5) * actorW + hurtShift * facingScale;
-      const handY = (hand[1] - 1) * actorH;
+      const handY = (hand[1] - 1) * actorH - this.weaponLift(weaponStyle);
       if (weaponBehind) this.drawHeldWeapon(handX, handY, actor, weaponStyle, tint, weaponProgress, reduceMotion);
       const drawn = this.drawSprite(imgToDraw, hurtShift * facingScale, -actorH / 2 - 2, actorW, actorH, spriteFrame);
       if (drawn && !weaponBehind) this.drawHeldWeapon(handX, handY, actor, weaponStyle, tint, weaponProgress, reduceMotion);
@@ -1074,7 +1082,7 @@ const Render = {
     ctx.fillStyle = "rgba(255,255,255,0.1)";
     ctx.fillRect(x + 3, y + 4, 2, 4);
     if (!weaponBehind || !imgToDraw) {
-      this.drawHeldWeapon(sx + fallbackActionShift + facingScale * 3, sy - bob - 3,
+      this.drawHeldWeapon(sx + fallbackActionShift + facingScale * 3, sy - bob - 3 - this.weaponLift(weaponStyle),
         actor, weaponStyle, tint, weaponProgress, reduceMotion, facingScale < 0);
     }
 
@@ -1088,16 +1096,52 @@ const Render = {
     }
   },
 
+  // Rút gọn tên dài để nhãn không choán màn hình.
+  shortName(name, max = 12) {
+    const text = String(name || "Tu sĩ");
+    return text.length > max ? text.slice(0, max - 1) + "…" : text;
+  },
+
   otherPlayer(op, cx, cy) {
     const sx = op.px - cx, sy = op.py - cy;
     const ds = this.displayScale();
     if (sx < -40 || sx > (cW / ds) + 40 || sy < -40 || sy > (cH / ds) + 40) return;
+    const downed = Number.isFinite(Number(op.hp)) && op.hp !== null && Number(op.hp) <= 0; // bị hạ gục: hiển thị trạng thái trọng thương
+    if (downed) ctx.globalAlpha = 0.45;
     this.player(sx, sy, op.color || "#888", op);
+    ctx.globalAlpha = 1;
+    if (S.target && S.target.id === op.id) {
+      ctx.save();
+      ctx.strokeStyle = "#ff3b30";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 1, 9 + Math.sin(S.animT * 0.006) * 1, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     const slaughter = op.pkMode === "TAN_SAT";
-    ctx.fillStyle = slaughter ? "#ff5a4e" : "#fff";
-    ctx.font = "7px monospace";
+    ctx.font = "4px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`${slaughter ? "⚔ " : ""}${op.name || "Tu sĩ"}`, sx, sy - CFG.ACTOR_H - 5);
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = "#000";
+    const nameY = sy - CFG.ACTOR_H - 2.5;
+    const label = `${slaughter ? "⚔ " : ""}${Render.shortName(op.name)}`;
+    ctx.strokeText(label, sx, nameY);
+    ctx.fillStyle = downed ? "#9a9a9a" : (slaughter ? "#ff5a4e" : "#fff");
+    ctx.fillText(label, sx, nameY);
+    if (downed) {
+      // Dấu hiệu đã hạ gục đối phương: chữ đỏ "TRỌNG THƯƠNG" + đầu lâu trên thân.
+      ctx.font = "bold 4px monospace";
+      ctx.strokeText("TRỌNG THƯƠNG", sx, nameY - 5);
+      ctx.fillStyle = "#ff3b30";
+      ctx.fillText("TRỌNG THƯƠNG", sx, nameY - 5);
+      ctx.font = "7px monospace";
+      ctx.fillText("☠", sx, sy - CFG.ACTOR_H * 0.35);
+    } else if (slaughter || Number(op.hp) < Number(op.maxHp)) {
+      const bw = CFG.ACTOR_W;
+      ctx.fillStyle = "#111"; ctx.fillRect(sx - bw / 2, sy - CFG.ACTOR_H - 1, bw, 2);
+      ctx.fillStyle = "#cc2222"; ctx.fillRect(sx - bw / 2, sy - CFG.ACTOR_H - 1, bw * (Math.max(0, op.hp) / Math.max(1, op.maxHp || 1)), 2);
+    }
   },
 
   monster(m, cx, cy) {

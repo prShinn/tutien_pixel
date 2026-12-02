@@ -96,10 +96,12 @@ const Shop = {
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
+    // Lò Rèn và Lò Luyện Đan chỉ mở được qua NPC chuyên trách ở thành.
+    const role = String(this._currentNpc?.role || "").toLowerCase();
+    const forgeBtn = document.getElementById("shop-forge-shortcut");
+    if (forgeBtn) forgeBtn.hidden = role !== "blacksmith";
     const furnaceBtn = document.getElementById("shop-alchemy-shortcut");
-    if (furnaceBtn) {
-      furnaceBtn.hidden = this._activeCategory === "EQUIPMENT" && this._currentNpc?.role === "blacksmith";
-    }
+    if (furnaceBtn) furnaceBtn.hidden = role !== "alchemist";
 
     // ── Cột MUA ──
     const buy = document.getElementById("shop-buy-list");

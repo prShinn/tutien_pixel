@@ -376,6 +376,33 @@ const SkillSystem = {
     }
   },
 
+  async upgradeSkill(code, expectedLevel, method) {
+    if (this._upgrading) return;
+    this._upgrading = true;
+    try {
+      const result = await Net.mutate("POST", API.PATHS.player.upgradeSkill, { skillCode: code, expectedLevel, method });
+      if (typeof result?.success !== "boolean") {
+        UI.notify(result?.message || result?.error || "Chưa thể nâng tầng kỹ năng này.", "error");
+        return;
+      }
+      if (S.player) {
+        this.syncPlayerSkills(S.player, result);
+        if (Number.isFinite(Number(result.tuVi))) S.player.tuVi = Number(result.tuVi);
+        if (result.inventory) S.player.inventory = result.inventory;
+      }
+      await this.loadBook();
+      if (typeof UI !== "undefined" && typeof UI.update === "function") UI.update();
+      this.renderSkillBook();
+      const name = result.skill?.name || code;
+      if (result.success) UI.notify(`✨ ${name} đạt tầng ${result.level}!`, "success");
+      else UI.notify(`Nâng tầng ${name} thất bại (${result.successRate}%).`, "error");
+    } catch {
+      UI.notify("Mất kết nối khi nâng tầng kỹ năng. Hãy thử lại.", "error");
+    } finally {
+      this._upgrading = false;
+    }
+  },
+
   toggleEquip(code) {
     if (this._selected.has(code)) this._selected.delete(code);
     else if (this._selected.size < this.ROOT_SLOT_LIMIT) this._selected.add(code);
@@ -535,7 +562,7 @@ const SkillSystem = {
         : "";
       const details = passive
         ? "Bị động cộng dồn trực tiếp"
-        : `${damage > 0 ? `Dame ×${damage}` : "Hỗ trợ"} · MP ${this.mpCost(skill)}${weaponRequirement} · CD ${skill.hoiChieu ?? Math.round((skill.cd || 0) / 60)}s`;
+        : `${damage > 0 ? `Sát thương ${this.damagePercentLabel(damage)}` : "Hỗ trợ"} · MP ${this.mpCost(skill)}${weaponRequirement} · CD ${skill.hoiChieu ?? Math.round((skill.cd || 0) / 60)}s`;
       const row = document.createElement("div");
       row.className = `skill-book-row${assignedIndex >= 0 ? " is-equipped" : ""}${realmBlocked ? " is-locked" : ""}`;
       const info = document.createElement("div");
@@ -602,6 +629,25 @@ const SkillSystem = {
       const actions = document.createElement("div");
       actions.className = "skill-book-actions";
       actions.append(detail, preview, button);
+      const level = Number(skill.level ?? this._book?.skillLevels?.[code] ?? 1);
+      const maxLevel = Number(skill.maxLevel || 0);
+      if (known && !passive && maxLevel > 1 && level < maxLevel) {
+        const rates = this._book?.skillProgression?.successRates || {};
+        const tuViCost = (Number(this._book?.skillProgression?.upgradeCultivationPerLevel) || 100) * (level + 1);
+        const upCultivation = document.createElement("button");
+        upCultivation.type = "button";
+        upCultivation.className = "skill-upgrade-btn";
+        upCultivation.textContent = `Nâng tầng (${tuViCost} Tu Vi)`;
+        upCultivation.title = `Tăng sát thương, giảm hồi chiêu · thành công ${rates.CULTIVATION ?? 65}%`;
+        upCultivation.onclick = () => SkillSystem.upgradeSkill(code, level, "CULTIVATION");
+        const upBook = document.createElement("button");
+        upBook.type = "button";
+        upBook.className = "skill-upgrade-btn";
+        upBook.textContent = "Nâng bằng Sách";
+        upBook.title = `Tốn 1 Sách Kỹ Năng · thành công ${rates.BOOK ?? 80}%`;
+        upBook.onclick = () => SkillSystem.upgradeSkill(code, level, "BOOK");
+        actions.append(upCultivation, upBook);
+      }
       row.append(info, actions);
       return row;
     });
@@ -666,9 +712,32 @@ const SkillSystem = {
     const canTarget = (monster) => monster && !monster.dead
       && dist(monster.px, monster.py, p.px, p.py) <= maxRange
       && (!Combat.skillNeedsSight(skill, p) || Combat.hasClearShot(p, monster));
-    const target = canTarget(S.target)
-      ? S.target
-      : S.monsters.filter(canTarget)
+    // Đã chọn mục tiêu (quái hoặc người chơi): kỹ năng chỉ tác động lên đúng mục tiêu đó.
+    Combat.validateTarget();
+    const locked = S.target;
+    if (locked) {
+      const distance = Combat.distanceTo(locked);
+      if (distance > maxRange) {
+        // Theo đuổi: chạy vào tầm kỹ năng rồi tự tung.
+        const resume = S.pursuit?.kind === "basic" ? S.pursuit : null;
+        if (Combat.startPursuit({ kind: "skill", slot: slotIdx, resume }, locked)) {
+          return UI.log("Đang áp sát mục tiêu…", "system");
+        }
+        this.playDeniedFeedback(slotIdx);
+        return UI.log(`Mục tiêu ngoài tầm kỹ năng (${Math.round(distance)}/${Math.round(maxRange)}). Hãy áp sát.`, "system");
+      }
+      if (Combat.skillNeedsSight(skill, p) && !Combat.hasClearShot(p, locked)) {
+        this.playDeniedFeedback(slotIdx);
+        return UI.log("Có vật cản giữa bạn và mục tiêu.", "system");
+      }
+      S.combatPending = true;
+      const payload = { targetId: locked.id, skillCode: skill.code || skill.id || skill._beId, mapCode: S.mapCode };
+      if (Combat.isPlayerTarget(locked)) payload.targetType = "player";
+      Net.command("combat.attack", payload);
+      return;
+    }
+    // Chưa chọn ai: tự lấy con quái gần nhất trong tầm.
+    const target = S.monsters.filter(canTarget)
           .sort((a, b) => dist(a.px, a.py, p.px, p.py) - dist(b.px, b.py, p.px, p.py))[0];
     if (!target) {
       this.playDeniedFeedback(slotIdx);
@@ -996,6 +1065,11 @@ const SkillSystem = {
     }
   },
 
+  // Hệ số sát thương hiển thị dạng % (1.15 → "115%"), không lộ số dame cụ thể.
+  damagePercentLabel(multiplier) {
+    return `${Math.round(Number(multiplier || 0) * 100)}%`;
+  },
+
   describeSkill(skill, extraNote = '') {
     const passive = String(skill.category || 'ACTIVE').toUpperCase() === 'PASSIVE';
     const magic = String(skill.damageType || skill.type || '').toUpperCase() === 'MAGIC';
@@ -1008,14 +1082,13 @@ const SkillSystem = {
     const rows = [];
     if (!passive) {
       if (damage > 0) {
-        const estimate = this.estimateSkillDamage(skill, magic);
-        rows.push(['Sát thương', estimate === null ? `×${damage}` : `×${damage} · ước tính ~${estimate}`]);
+        rows.push(['Sát thương', this.damagePercentLabel(damage)]);
       }
       rows.push(['Linh lực', `${this.mpCost(skill)} MP`]);
       rows.push(['Hồi chiêu', `${this.skillCooldownSeconds(skill)}s`]);
       const aoeRadius = Number(skill.aoeR ?? skill.dienRong ?? 0);
       const rangeScale = Number(CFG?.SKILL_RANGE_SCALE) || 1;
-      rows.push(['Tầm đánh', aoeRadius > 0 || skill.aoe === true ? `Diện rộng r${aoeRadius}` : `${Number(skill.range || 0) * rangeScale} ô`]);
+      rows.push(['Tầm đánh', aoeRadius > 0 || skill.aoe === true ? `Diện rộng r${aoeRadius}` : `${Math.round(Combat.skillRange(skill, S.player))} ô`]);
       if (skill.targetType === 'SELF') rows.push(['Mục tiêu', 'Bản thân']);
       else if (skill.targetType === 'ENEMY') rows.push(['Mục tiêu', 'Kẻ địch']);
       const effect = String(skill.effect || skill.sfx_code || '').toLowerCase();

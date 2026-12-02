@@ -18,7 +18,7 @@ let authRefreshToken = sessionStorage.getItem("tu_tien_refresh_token");
 function effectColor(effect) {
   return ({
     shield: "#72d7ff", buff_def: "#72d7ff", buff_vitals: "#72d7ff",
-    buff_atk: "#ff8b55", buff_crit: "#ffd166", buff_spd: "#8ff0ff", buff_cast: "#c79bff",
+    buff_atk: "#ff8b55", buff_crit: "#ffd166", buff_spd: "#8ff0ff", buff_hp_flat: "#ff7a8a", buff_cast: "#c79bff",
     buff_hp_regen: "#7ee787", buff_mp_regen: "#75a7ff",
   })[effect] || "#ffd166";
 }
@@ -79,6 +79,8 @@ const Net = {
             // Đòn thường bị BE báo hồi chiêu: chờ đúng phần còn lại thay vì gửi lại mỗi frame.
             else if (response.error.code === "COOLDOWN_ACTIVE" && Number(response.error.details?.remainingMs) > 0) {
               Net._markBasicCooldown(Number(response.error.details.remainingMs));
+            } else if (response.error.code === "TARGET_OUT_OF_RANGE") {
+              Net._markBasicCooldown(350); // vị trí lệch tạm thời: đừng gửi lại mỗi frame
             }
           }
           if (type === "map.change" && S.player) {
@@ -88,7 +90,7 @@ const Net = {
           }
           if (type === "map.change" && response.error.code === "PORTAL_LOCKED") {
             UI.notify(response.error.message, "warning");
-          } else if (["combat.attack", "combat.skill"].includes(type) && response.error.code === "COOLDOWN_ACTIVE") {
+          } else if (["combat.attack", "combat.skill"].includes(type) && ["COOLDOWN_ACTIVE", "TARGET_OUT_OF_RANGE"].includes(response.error.code)) {
             // Chỉ là đồng bộ lại hồi chiêu với server (đã ghi nhận ở trên): không in log gây nhiễu.
           } else {
             UI.log(`⚠ ${response.error.message}`, "system");
@@ -670,6 +672,9 @@ const Net = {
           }
 
           const op = S.players.get(pid);
+          if (Number.isFinite(Number(data.hp))) op.hp = Number(data.hp); // hồi sinh/hồi máu của người khác
+          if (Number.isFinite(Number(data.maxHp))) op.maxHp = Number(data.maxHp);
+          if (data.pkMode) op.pkMode = data.pkMode;
           if (typeof data.glowTier === "number") op.glowTier = data.glowTier;
           if (typeof data.enhanceMaxLevel === "number") op.enhanceMaxLevel = data.enhanceMaxLevel;
           const prevX = op.tx ?? op.x ?? data.x;
@@ -693,6 +698,7 @@ const Net = {
           op.tpx = tileX * CFG.TS + CFG.TS / 2;
           op.tpy = tileY * CFG.TS + CFG.TS / 2;
           if (typeof EntitySnapshots !== "undefined") EntitySnapshots.push(op, op.tpx, op.tpy);
+          op.px = op.tpx; op.py = op.tpy; // vị trí logic = mới nhất từ server (hình vẽ vẫn nội suy riêng)
         } catch (e) { console.error("player_move error:", e); }
       });
 
@@ -707,6 +713,9 @@ const Net = {
         const newMapCode = data.mapCode || data.mapId;
         if (S.players.has(pid)) {
           const op = S.players.get(pid);
+          if (Number.isFinite(Number(data.hp))) op.hp = Number(data.hp); // hồi sinh/hồi máu của người khác
+          if (Number.isFinite(Number(data.maxHp))) op.maxHp = Number(data.maxHp);
+          if (data.pkMode) op.pkMode = data.pkMode;
           if (typeof data.glowTier === "number") op.glowTier = data.glowTier;
           if (typeof data.enhanceMaxLevel === "number") op.enhanceMaxLevel = data.enhanceMaxLevel;
           if ((newMapCode || "").toLowerCase() !== (S.mapCode || "").toLowerCase()) {
@@ -778,6 +787,7 @@ const Net = {
           if (Number.isFinite(m.tpx) && Number.isFinite(m.tpy) && typeof EntitySnapshots !== "undefined") {
             EntitySnapshots.push(m, m.tpx, m.tpy);
           }
+          m.px = m.tpx; m.py = m.tpy; // vị trí logic = mới nhất từ server (hình vẽ vẫn nội suy riêng)
           m.hp = Number(data.hp ?? m.hp);
           m.maxHp = Number(data.maxHp || m.maxHp);
           for (const key of ["name", "img", "color", "type", "linhCan", "nguHanh", "level", "atk", "def", "speed", "respawnMs", "lootTableId", "animation", "size"]) {
@@ -799,6 +809,16 @@ const Net = {
         }
       });
 
+      // Máu thật của người chơi khác (hồi máu, bình dược, hồi sinh...): tránh hiển thị trọng thương/hạ gục sai.
+      socket.on("player_vitals", ({ id, hp, maxHp, pkMode } = {}) => {
+        if (!id || id === socket.id) return;
+        const op = S.players.get(id);
+        if (!op) return;
+        if (Number.isFinite(Number(hp))) op.hp = Number(hp);
+        if (Number.isFinite(Number(maxHp))) op.maxHp = Number(maxHp);
+        if (pkMode) op.pkMode = pkMode;
+      });
+
       socket.on("player_pk_lock", ({ pkLockedUntil } = {}) => {
         S.pkLockedUntil = Number(pkLockedUntil || 0);
         Combat.updatePkButton?.();
@@ -818,6 +838,10 @@ const Net = {
             victim.hp = Number(hp ?? victim.hp);
             if (maxHp) victim.maxHp = Number(maxHp);
             Render.floatDmg(victim.px, victim.py, -36, miss ? "MISS" : `-${damage}`, miss ? "#88ff88" : "#ffb347");
+            if (victim.hp <= 0 && attackerId === socket.id) {
+              Render.floatDmg(victim.px, victim.py, -50, "HẠ GỤC!", "#ffd24a");
+              UI.log(`⚔ Đã hạ gục ${victim.name || "đối phương"}!`, "system");
+            }
           }
         }
         const monster = S.monsters.find((entry) => entry.id === attackerId);
@@ -846,6 +870,8 @@ const Net = {
         Render.floatDmg(S.player.px, S.player.py, -36, miss ? "MISS" : `-${damage}`, miss ? "#88ff88" : "#ff4444");
         if (!miss && Number(absorbed) > 0) Render.floatDmg(S.player.px, S.player.py, -46, `Khiên đỡ ${absorbed}`, "#72d7ff");
         if (S.player.hp <= 0) {
+          S.pursuit = null;
+          if (Combat.isPlayerTarget(S.target)) S.target = null;
           const newlyDead = !S.player.dead;
           S.player.hp = 0;
           S.player.dead = true;
@@ -1049,7 +1075,7 @@ const Net = {
         if (heal) UI.log(`${skill?.icon || "✦"} Hồi ${heal} HP`, "level");
         if (mpRestore) UI.log(`${skill?.icon || "✦"} Hồi ${mpRestore} MP`, "level");
         if (effect && !["heal", "restore_mp", "cleanse"].includes(effect)) {
-          const labels = { shield: "khiên hộ thể", buff_atk: "sát thương", buff_def: "giáp", buff_crit: "chí mạng", buff_spd: "tốc độ", buff_cast: "tốc độ ra chiêu", buff_hp_regen: "hồi HP", buff_mp_regen: "hồi MP", buff_vitals: "sinh lực tối đa" };
+          const labels = { shield: "khiên hộ thể", buff_atk: "sát thương", buff_def: "giáp", buff_crit: "chí mạng", buff_spd: "tốc độ", buff_cast: "tốc độ ra chiêu", buff_hp_regen: "hồi HP", buff_hp_flat: "hồi HP dần", buff_mp_regen: "hồi MP", buff_vitals: "sinh lực tối đa" };
           const label = labels[effect] || effect.replace(/^buff_/, "");
           const seconds = Math.max(1, Math.round(Number(effectDurationMs || 0) / 1000));
           // Khiên là lớp hấp thụ: hiện số điểm đỡ BE trả về; buff còn lại là phần trăm.
