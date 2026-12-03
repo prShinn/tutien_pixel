@@ -1201,6 +1201,11 @@ body {
   border-color: var(--gold);
   color: var(--gold);
 }
+.dialog-quests { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; max-height: min(46vh, 340px); overflow-y: auto; }
+.dialog-quest { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; padding: 8px 10px; border: 1px solid var(--border2); background: rgba(10, 9, 24, .6); }
+.dialog-quest-title { color: var(--gold2); font-size: 12px; }
+.dialog-quest-text, .dialog-quest-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text); }
+.dialog-quest .quest-action { align-self: flex-end; }
 #dialog-text {
   padding: 18px 20px;
   line-height: 1.8;

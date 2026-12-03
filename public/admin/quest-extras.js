@@ -1,4 +1,4 @@
-/* Quest Studio: chuỗi nhiệm vụ, yêu cầu nhận, phí, giới hạn bản đồ và ẩn nhiệm vụ. */
+/* Quest Studio: NPC giao/trả, chuỗi nhiệm vụ, yêu cầu nhận, phí, giới hạn bản đồ và tạm tắt nhiệm vụ. */
 (() => {
   "use strict";
 
@@ -11,6 +11,7 @@
 
   let helpers = null;
   let catalogs = null;
+  let npcs = null;
 
   async function getList(path) {
     const response = await fetch(window.API.BASE + path, { cache: "no-store" });
@@ -45,13 +46,45 @@
     ], map);
   }
 
+  function renderNpcs(giver, turnIn) {
+    const options = (npcs || []).map((npc) => ({ value: npc.id, label: `${npc.name} · ${npc.mapName}` }));
+    setOptions(el("quest-giver-npc"), [{ value: "", label: "Không gắn NPC (nhận trong sổ)" }, ...options], giver);
+    setOptions(el("quest-turnin-npc"), [{ value: "", label: "Giống NPC giao" }, ...options], turnIn);
+    syncGiver();
+  }
+
+  // Đã chọn NPC giao thì tên người giao lấy theo NPC, không nhập tay.
+  function syncGiver() {
+    const input = el("quest-form")?.elements?.giver;
+    const id = el("quest-giver-npc")?.value;
+    if (!input) return;
+    input.readOnly = Boolean(id);
+    const npc = (npcs || []).find((entry) => entry.id === id);
+    if (npc) input.value = npc.name;
+  }
+
+  // NPC nằm trong dữ liệu từng bản đồ đã publish.
+  async function loadNpcs(maps) {
+    const worlds = await Promise.all(maps.map(async (map) => {
+      const response = await fetch(window.API.BASE + window.API.PATHS.worlds.byCode(map.code), { cache: "no-store" });
+      if (!response.ok) throw new Error("world");
+      const body = await response.json();
+      return body?.data || body;
+    }));
+    return worlds.flatMap((world) => (world?.npcs || [])
+      .filter((npc) => npc.enabled !== false && String(npc.loaiNpc || npc.type).toLowerCase() !== "chest")
+      .map((npc) => ({ id: npc.id, name: npc.name || npc.id, mapName: world.tenMap || world.name || world.code })));
+  }
+
   // Tải danh mục một lần; lỗi thì lần mở sau thử lại, giá trị đang sửa vẫn được giữ.
   async function loadCatalogs() {
     if (catalogs || !window.API) return;
     try {
       const [realms, maps] = await Promise.all([getList(window.API.PATHS.data.realms), getList(window.API.PATHS.worlds.list)]);
+      npcs = await loadNpcs(maps);
       catalogs = { realms: realms.filter((entry) => entry.stt <= 13), maps };
       renderCatalogs(el("quest-req-realm")?.value, el("quest-target-map")?.value);
+      renderNpcs(el("quest-giver-npc")?.value, el("quest-turnin-npc")?.value);
     } catch {
       catalogs = null;
     }
@@ -84,6 +117,7 @@
     el("quest-cost-list").replaceChildren();
     (requirements.items || []).forEach((cost) => addCostRow(cost.itemId, cost.amount));
     renderCatalogs(requirements.minRealm, quest?.targetMapCode);
+    renderNpcs(quest?.giverNpcId, quest?.turnInNpcId);
     syncMapField(quest?.eventType || "monster_kill");
     void loadCatalogs();
   }
@@ -114,6 +148,10 @@
       requirements: Object.keys(requirements).length ? requirements : null,
       hidden: el("quest-hidden").checked,
     };
+    if (el("quest-giver-npc")) {
+      next.giverNpcId = el("quest-giver-npc").value || null;
+      next.turnInNpcId = el("quest-turnin-npc").value || null;
+    }
     if (record.eventType === "monster_kill" || record.eventType === "collect_item") {
       next.targetMapCode = el("quest-target-map").value || null;
     }
@@ -136,7 +174,7 @@
     return [
       quest.chainId ? `Chuỗi: ${quest.chainName} · Bước ${quest.chainStep}` : "",
       quest.requirements ? "Có điều kiện nhận" : "",
-      quest.hidden ? "ĐANG ẨN" : "",
+      quest.hidden ? "TẠM TẮT" : "",
     ].filter(Boolean).join(" · ");
   }
 
@@ -146,6 +184,7 @@
     el("quest-add-cost")?.addEventListener("click", () => addCostRow());
     const eventType = el("quest-form")?.elements?.eventType;
     eventType?.addEventListener?.("change", () => syncMapField(eventType.value));
+    el("quest-giver-npc")?.addEventListener("change", syncGiver);
     el("quest-next-step")?.addEventListener("click", () => {
       const parent = current();
       if (!parent?.chainId) return;

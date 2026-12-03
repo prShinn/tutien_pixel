@@ -1547,6 +1547,16 @@ const Render = {
       ctx.fillStyle = parts && index === 0 ? "#dfc68b" : "#f3eddd";
       ctx.fillText(text, sx, top + index * lineHeight);
     });
+    const mark = typeof QuestUI !== "undefined" ? QuestUI.npcMarks.get(npc.id) : null;
+    if (mark) {
+      ctx.font = `900 ${fontSize * 1.8}px "Segoe UI", sans-serif`;
+      ctx.lineWidth = 3 / scale;
+      ctx.strokeStyle = "#0a0d12";
+      ctx.fillStyle = mark === "?" ? "#7fe0a0" : "#ffd24a";
+      const markTop = top - padding - fontSize * 2;
+      ctx.strokeText(mark, sx, markTop);
+      ctx.fillText(mark, sx, markTop);
+    }
     ctx.restore();
   },
 

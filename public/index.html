@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Vạn Cổ Đế Tôn</title>
-    <link rel="stylesheet" href="./css/style.css?v=10" />
+    <link rel="stylesheet" href="./css/style.css?v=11" />
     <link rel="stylesheet" href="./css/game-hub.css?v=22" />
   </head>
   <body>
@@ -479,6 +479,7 @@
                 <button type="button" role="tab" data-quest-filter="main" aria-selected="false">Chính tuyến</button>
                 <button type="button" role="tab" data-quest-filter="side" aria-selected="false">Phụ tuyến</button>
                 <button type="button" role="tab" data-quest-filter="daily" aria-selected="false">Hằng ngày</button>
+                <button type="button" role="tab" data-quest-filter="secret" aria-selected="false">Ẩn</button>
               </div>
               <div class="quest-list" id="quest-list"></div>
             </aside>
@@ -508,6 +509,7 @@
           <button type="button" class="sbtn shop-tab-btn" data-shop-cat="ALL" onclick="Shop.setCategory('ALL')">Tất Cả</button>
           <button type="button" class="sbtn shop-tab-btn" data-shop-cat="EQUIPMENT" onclick="Shop.setCategory('EQUIPMENT')">Trang Bị</button>
           <button type="button" class="sbtn shop-tab-btn" data-shop-cat="ALCHEMY" onclick="Shop.setCategory('ALCHEMY')">Đan & Nguyên Liệu</button>
+          <button type="button" class="sbtn" onclick="Shop.openQuests()">📜 Nhiệm Vụ</button>
           <button type="button" id="shop-forge-shortcut" class="sbtn shop-alchemy-btn" hidden onclick="Shop.close(); ForgeUI.open()">⚒️ Lò Rèn Cường Hóa</button>
           <button type="button" id="shop-alchemy-shortcut" class="sbtn shop-alchemy-btn" hidden onclick="Shop.close(); AlchemyUI.open()">🔥 Lò Luyện Đan</button>
         </div>
@@ -610,6 +612,7 @@
           <button class="modal-close-btn" onclick="DialogUI.close()">✕</button>
         </div>
         <div id="dialog-text"></div>
+        <div id="dialog-quests" class="dialog-quests" hidden></div>
         <div class="dialog-close-wrap">
           <button class="sbtn" onclick="DialogUI.close()">Đóng [Esc]</button>
         </div>
@@ -741,6 +744,6 @@
         <button type="button" onclick="window.location.reload()">Tải lại game</button>
       </section>
     </div>
-    <script src="./js/bootstrap.js?v=70"></script>
+    <script src="./js/bootstrap.js?v=71"></script>
   </body>
 </html>

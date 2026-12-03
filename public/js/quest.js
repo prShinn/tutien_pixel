@@ -1,4 +1,6 @@
 // Quest journal UI. Progress and rewards follow the API contract in live and mock modes.
+const QUEST_CATEGORY_LABELS = { main: "CHÍNH TUYẾN", side: "PHỤ TUYẾN", daily: "HẰNG NGÀY", secret: "NHIỆM VỤ ẨN" };
+
 const QuestUI = {
   filter: "all",
   selectedId: "first-journey",
@@ -11,6 +13,9 @@ const QuestUI = {
   message: (typeof MockBackend !== "undefined" && MockBackend?.enabled) ? "Dữ liệu nhiệm vụ mô phỏng được lưu trên trình duyệt." : "Nhiệm vụ được máy chủ xác nhận.",
   busy: false,
   _loadPromise: null,
+  // Dấu trên đầu NPC: chỉ tính lại khi tiến độ đổi, vòng vẽ chỉ tra Map.
+  npcMarks: new Map(),
+  npcTalk: null,
 
   init() {
     if ((typeof MockBackend !== "undefined" && MockBackend?.enabled)) {
@@ -130,7 +135,122 @@ const QuestUI = {
       this.selectedId = this.quests[0]?.id || null;
     }
     this.status = "ready";
+    this.updateNpcMarks();
     this.render();
+  },
+
+  // NPC phải đến gặp cho bước kế tiếp: nhận (NPC giao) hoặc trả (NPC trả). Nhiệm vụ chưa gắn NPC trả về null.
+  npcFor(quest) {
+    if (quest?.status === "available") return quest.giverNpc || null;
+    if (quest?.status === "ready") return quest.turnInNpc || null;
+    return null;
+  },
+
+  updateNpcMarks() {
+    const marks = new Map();
+    this.quests.forEach((quest) => {
+      const npc = this.npcFor(quest);
+      if (!npc) return;
+      if (quest.status === "ready") marks.set(npc.id, "?");
+      else if (quest.category !== "secret" && !marks.has(npc.id)) marks.set(npc.id, "!");
+    });
+    this.npcMarks = marks;
+  },
+
+  goToNpc(target) {
+    const npc = (S.npcs || []).find((entry) => entry.id === target?.id);
+    if (!npc) return UI.notify(`Hãy đến ${target?.mapName || "bản đồ khác"} để gặp ${target?.name || "NPC"}.`, "warning");
+    this.close();
+    if (!World.approachNpc(npc)) UI.notify("Không tìm được đường đến nhân vật này.", "warning");
+  },
+
+  // ── Nhiệm vụ trong hội thoại NPC ──
+  async talk(npcId) {
+    const host = document.getElementById("dialog-quests");
+    if (!host) return;
+    const session = { npcId, busy: false, quests: [] };
+    this.npcTalk = session;
+    host.hidden = false;
+    this.renderTalk(session, "Đang hỏi chuyện…");
+    await this.loadTalk(session);
+  },
+
+  endTalk() {
+    this.npcTalk = null;
+    const host = document.getElementById("dialog-quests");
+    if (host) { host.hidden = true; host.replaceChildren(); }
+  },
+
+  async loadTalk(session, message = "") {
+    const response = await Net.command("quest.talk", { npcId: session.npcId });
+    if (this.npcTalk !== session) return;
+    if (!response?.ok) return this.renderTalk(session, response?.error?.message || "Không hỏi được nhiệm vụ.");
+    session.quests = Array.isArray(response.result?.quests) ? response.result.quests : [];
+    this.renderTalk(session, message || (session.quests.length ? "" : "Hiện không có nhiệm vụ nào ở đây."));
+  },
+
+  async talkAction(session, quest, action) {
+    if (session.busy || this.npcTalk !== session) return;
+    session.busy = true;
+    this.renderTalk(session, "Đang xử lý…");
+    let message = action === "claim" ? `Đã trả nhiệm vụ “${quest.title}”.` : `Đã nhận nhiệm vụ “${quest.title}”.`;
+    try {
+      const response = await Net.command(`quest.${action}`, { questId: quest.id, npcId: session.npcId });
+      if (response?.ok) {
+        const result = response.result || {};
+        this.applySnapshot(result);
+        this.syncPlayer(result.player);
+        UI.notify(message, "success");
+      } else message = response?.error?.message || "Không thể cập nhật nhiệm vụ.";
+    } finally {
+      session.busy = false;
+    }
+    if (this.npcTalk === session) await this.loadTalk(session, message);
+  },
+
+  renderTalk(session, message) {
+    const host = document.getElementById("dialog-quests");
+    if (!host) return;
+    const cards = session.quests.map((quest) => this.makeTalkCard(session, quest));
+    if (message) {
+      const note = document.createElement("p");
+      note.className = "dialog-quest-note";
+      note.setAttribute("role", "status");
+      note.textContent = message;
+      cards.unshift(note);
+    }
+    host.replaceChildren(...cards);
+  },
+
+  makeTalkCard(session, quest) {
+    const card = document.createElement("article");
+    card.className = "dialog-quest";
+    const line = (tag, className, text) => {
+      const node = document.createElement(tag);
+      node.className = className;
+      node.textContent = text;
+      card.appendChild(node);
+    };
+    line("span", "quest-card-type", QUEST_CATEGORY_LABELS[quest.category] || "NHIỆM VỤ");
+    line("strong", "dialog-quest-title", quest.title);
+    line("p", "dialog-quest-text", quest.summary || "");
+    line("p", "dialog-quest-text", `Mục tiêu: ${quest.objective} (${quest.progress}/${quest.target})`);
+    if (quest.requirements?.length) card.appendChild(this.makeRequirements(quest.requirements));
+    const rewards = (quest.rewards || []).map((reward) => reward.label).filter(Boolean).join(", ");
+    if (rewards) line("p", "dialog-quest-text", `Thưởng: ${rewards}`);
+    if (quest.status === "active") {
+      line("p", "dialog-quest-text", "Đang thực hiện, hoàn thành mục tiêu rồi quay lại.");
+      return card;
+    }
+    const claim = quest.status === "ready";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "sbtn quest-action";
+    button.disabled = session.busy;
+    button.textContent = claim ? "Trả nhiệm vụ" : "Nhận nhiệm vụ";
+    button.addEventListener("click", () => this.talkAction(session, quest, claim ? "claim" : "accept"));
+    card.appendChild(button);
+    return card;
   },
 
   syncPlayer(player) {
@@ -181,7 +301,7 @@ const QuestUI = {
   },
 
   setFilter(filter) {
-    if (!["all", "main", "side", "daily"].includes(filter)) return;
+    if (!["all", "main", "side", "daily", "secret"].includes(filter)) return;
     this.filter = filter;
     this.render();
   },
@@ -269,13 +389,19 @@ const QuestUI = {
       ready: "MỞ ĐỂ NHẬN THƯỞNG",
       available: "MỞ ĐỂ NHẬN NV",
     };
+    const npc = this.npcFor(quest);
+    if (npc) {
+      statusMessages.ready = "HOÀN TẤT · ĐẾN TRẢ NHIỆM VỤ";
+      statusMessages.available = "NHIỆM VỤ MỚI · ĐẾN GẶP NPC";
+      openLabels.ready = openLabels.available = "XEM NƠI GẶP";
+    }
     if (title) title.textContent = quest.title;
     if (state) {
       state.className = `quest-tracker-state quest-tracker-state--${quest.status}`;
       state.textContent = statusMessages[quest.status] || "NHIỆM VỤ";
     }
     if (objective) objective.textContent = quest.objective;
-    if (location) location.textContent = quest.location ? `KHU VỰC · ${quest.location}` : "KHU VỰC · Chưa xác định";
+    if (location) location.textContent = npc ? `GẶP ${npc.name} · ${npc.mapName}` : quest.location ? `KHU VỰC · ${quest.location}` : "KHU VỰC · Chưa xác định";
     if (guide) {
       const giver = quest.giver ? `NPC giao: ${quest.giver}. ` : "";
       guide.textContent = `${giver}${quest.summary || "Thực hiện mục tiêu để tiếp tục hành trình."}`;
@@ -293,11 +419,13 @@ const QuestUI = {
       fill.style.width = `${ratio}%`;
     }
     if (openLabel) openLabel.textContent = openLabels[quest.status] || "MỞ SỔ";
-    if (openButton) openButton.title = quest.status === "ready"
-      ? "Mở chi tiết quest để nhận thưởng"
-      : quest.status === "available"
-        ? "Mở chi tiết quest để nhận nhiệm vụ mới"
-        : "Mở chi tiết nhiệm vụ đang làm";
+    if (openButton) openButton.title = npc
+      ? `Đến gặp ${npc.name} ở ${npc.mapName}`
+      : quest.status === "ready"
+        ? "Mở chi tiết quest để nhận thưởng"
+        : quest.status === "available"
+          ? "Mở chi tiết quest để nhận nhiệm vụ mới"
+          : "Mở chi tiết nhiệm vụ đang làm";
     if (closeButton) closeButton.style.display = isTrackedActive ? "inline-flex" : "none";
   },
 
@@ -323,7 +451,6 @@ const QuestUI = {
       host.replaceChildren(empty);
       return;
     }
-    const categoryLabels = { main: "CHÍNH TUYẾN", side: "PHỤ TUYẾN", daily: "HẰNG NGÀY" };
     const statusLabels = { ready: "CÓ THỂ NHẬN", active: "ĐANG LÀM", available: "MỚI", locked: "CHƯA MỞ", completed: "HOÀN TẤT" };
     const quests = this.filteredQuests();
     if (!quests.length) {
@@ -342,7 +469,7 @@ const QuestUI = {
       card.addEventListener("click", () => this.select(quest.id));
       const eyebrow = document.createElement("span");
       eyebrow.className = "quest-card-type";
-      eyebrow.textContent = categoryLabels[quest.category] || "NHIỆM VỤ";
+      eyebrow.textContent = QUEST_CATEGORY_LABELS[quest.category] || "NHIỆM VỤ";
       const title = document.createElement("strong");
       title.textContent = quest.title;
       const status = document.createElement("span");
@@ -369,12 +496,11 @@ const QuestUI = {
       host.replaceChildren(empty);
       return;
     }
-    const categoryLabels = { main: "CHÍNH TUYẾN", side: "PHỤ TUYẾN", daily: "HẰNG NGÀY" };
     const header = document.createElement("div");
     header.className = "quest-detail-heading";
     const category = document.createElement("span");
     category.className = "quest-card-type";
-    category.textContent = categoryLabels[quest.category] || "NHIỆM VỤ";
+    category.textContent = QUEST_CATEGORY_LABELS[quest.category] || "NHIỆM VỤ";
     if (quest.chain) category.textContent += ` · ${quest.chain.name} · BƯỚC ${quest.chain.step}`;
     const title = document.createElement("h3");
     title.textContent = quest.title;
@@ -386,6 +512,7 @@ const QuestUI = {
     const metadata = document.createElement("div");
     metadata.className = "quest-metadata";
     metadata.append(this.makeMeta("NGƯỜI GIAO", quest.giver), this.makeMeta("KHU VỰC", quest.location));
+    if (quest.turnInNpc) metadata.append(this.makeMeta("NGƯỜI NHẬN TRẢ", `${quest.turnInNpc.name} · ${quest.turnInNpc.mapName}`));
 
     const objective = document.createElement("section");
     objective.className = "quest-objective";
@@ -446,8 +573,18 @@ const QuestUI = {
     action.type = "button";
     action.className = "quest-action";
     action.disabled = this.busy;
+    const npc = this.npcFor(quest);
     if (this.busy) action.textContent = "Đang xử lý…";
-    else if (quest.status === "available") {
+    else if (npc) {
+      const verb = quest.status === "ready" ? "trả" : "nhận";
+      if (npc.mapCode === S.mapCode) {
+        action.textContent = `Đi đến ${npc.name} để ${verb}`;
+        action.addEventListener("click", () => this.goToNpc(npc));
+      } else {
+        action.textContent = `Gặp ${npc.name} ở ${npc.mapName} để ${verb}`;
+        action.disabled = true;
+      }
+    } else if (quest.status === "available") {
       action.textContent = "Nhận nhiệm vụ";
       action.addEventListener("click", () => this.acceptSelected());
     } else if (quest.status === "ready") {

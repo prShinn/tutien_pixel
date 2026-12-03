@@ -347,7 +347,7 @@
               <h2>Quản lý Nhiệm vụ</h2>
               <p>Thiết lập chuỗi nhiệm vụ cốt truyện, săn yêu thú, thu thập tài nguyên và phần thưởng.</p>
             </div>
-            <div class="content-tools"><input id="quest-search" class="content-search" type="search" placeholder="Tìm mã hoặc tên nhiệm vụ…" /><select id="quest-category-filter" class="content-filter"><option value="">Tất cả phân loại</option><option value="main">Chính tuyến (main)</option><option value="side">Phụ tuyến (side)</option><option value="daily">Hàng ngày (daily)</option></select><button id="quest-new-btn" class="hero-action" type="button">+ Nhiệm vụ mới</button></div>
+            <div class="content-tools"><input id="quest-search" class="content-search" type="search" placeholder="Tìm mã hoặc tên nhiệm vụ…" /><select id="quest-category-filter" class="content-filter"><option value="">Tất cả phân loại</option><option value="main">Chính tuyến (main)</option><option value="side">Phụ tuyến (side)</option><option value="daily">Hàng ngày (daily)</option><option value="secret">Nhiệm vụ ẩn (secret)</option></select><button id="quest-new-btn" class="hero-action" type="button">+ Nhiệm vụ mới</button></div>
           </div>
           <div class="split-editor-layout">
             <aside class="panel editor-list-panel"><div id="quest-list" class="editor-list"><div class="loading">Đang tải nhiệm vụ…</div></div></aside>
@@ -356,8 +356,10 @@
               <div class="item-studio-fields">
                 <label>Mã nhiệm vụ (ID)<input name="id" required maxlength="64" pattern="[a-z0-9_-]+" placeholder="novice-01-first-step" /></label>
                 <label>Tên nhiệm vụ<input name="title" required maxlength="100" placeholder="Bước Đầu Tu Tiên" /></label>
-                <label>Phân loại<select name="category"><option value="main">Chính tuyến (main)</option><option value="side">Phụ tuyến (side)</option><option value="daily">Hàng ngày (daily)</option></select></label>
+                <label>Phân loại<select name="category"><option value="main">Chính tuyến (main)</option><option value="side">Phụ tuyến (side)</option><option value="daily">Hàng ngày (daily)</option><option value="secret">Nhiệm vụ ẩn (secret)</option></select></label>
                 <label>Người giao nhiệm vụ<input name="giver" required maxlength="80" value="Lão Tu Sĩ" /></label>
+                <label>NPC giao nhiệm vụ<select id="quest-giver-npc"><option value="">Không gắn NPC (nhận trong sổ)</option></select></label>
+                <label>NPC nhận trả nhiệm vụ<select id="quest-turnin-npc"><option value="">Giống NPC giao</option></select></label>
                 <label>Khu vực<input name="location" required maxlength="100" value="Thanh Vân Trấn" /></label>
                 <label>Mục tiêu ngắn gọn<input name="objective" required maxlength="160" placeholder="Đánh bại 5 Mộc Nhân" /></label>
                 <label>Loại sự kiện<select name="eventType"><option value="monster_kill">Diệt yêu thú (monster_kill)</option><option value="collect_item">Thu thập vật phẩm (collect_item)</option><option value="map_enter">Khám phá bản đồ (map_enter)</option><option value="reach_realm">Đạt cảnh giới</option></select></label>
@@ -397,7 +399,7 @@
                 <div id="quest-cost-list"></div>
                 <button id="quest-add-cost" class="vfx-button subtle" type="button">+ Thêm phí vật phẩm (linh thạch…)</button>
               </fieldset>
-              <label><input id="quest-hidden" type="checkbox" /> Ẩn nhiệm vụ khỏi người chơi (dùng thay cho xóa)</label>
+              <label><input id="quest-hidden" type="checkbox" /> Tạm tắt nhiệm vụ (không cho nhận mới, dùng thay cho xóa)</label>
               <fieldset class="dynamic-rows-box">
                 <legend>Phần thưởng nhiệm vụ (Tối đa 8 món)</legend>
                 <div id="quest-rewards-list"></div>
@@ -599,8 +601,8 @@
     <script src="/admin/content-manager.js?v=10"></script>
     <script src="/admin/item-studio.js?v=12"></script>
     <script src="/admin/monster-studio.js?v=11"></script>
-    <script src="/admin/quest-extras.js?v=1"></script>
-    <script src="/admin/admin-editors.js?v=12"></script>
+    <script src="/admin/quest-extras.js?v=2"></script>
+    <script src="/admin/admin-editors.js?v=13"></script>
     <script src="/admin/admin.js?v=30"></script>
   </body>
 </html>

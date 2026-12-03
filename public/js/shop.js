@@ -55,6 +55,14 @@ const Shop = {
     document.getElementById("shop-modal")?.classList.add("open");
   },
 
+  // Nhiệm vụ ẩn không có dấu báo nên NPC bán hàng luôn có lối vào hội thoại nhiệm vụ.
+  openQuests() {
+    const npc = this._currentNpc;
+    if (!npc) return;
+    this.close();
+    DialogUI.open(npc);
+  },
+
   close() {
     document.getElementById("shop-modal")?.classList.remove("open");
   },
@@ -586,9 +594,14 @@ const DialogUI = {
     document.getElementById("dialog-npc-n").textContent = String(npc?.name || "");
     document.getElementById("dialog-text").textContent = String(npc?.dialog || "");
     document.getElementById("dialog-modal").classList.add("open");
+    if (typeof QuestUI !== "undefined") {
+      if (npc?.id) void QuestUI.talk(npc.id);
+      else QuestUI.endTalk();
+    }
   },
   close() {
     document.getElementById("dialog-modal").classList.remove("open");
+    if (typeof QuestUI !== "undefined") QuestUI.endTalk();
   },
 };
 

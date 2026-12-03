@@ -186,3 +186,18 @@ test("HUD keeps the main quest through reward-ready and points to the newly unlo
   assert.equal(questUI.selectedId, nextQuest.id);
   if (questUI._loadPromise) await questUI._loadPromise;
 });
+
+test("NPC marks follow quest progress and secret offers stay unmarked", () => {
+  const ui = createHarness();
+  const npc = (id) => ({ id, name: id, mapCode: "city", mapName: "Trấn" });
+  const quest = (id, status, extra = {}) => ({ id, category: "side", status, progress: 0, target: 1, rewards: [], ...extra });
+  ui.applySnapshot({ quests: [
+    quest("a", "available", { giverNpc: npc("elder") }),
+    quest("b", "ready", { giverNpc: npc("scout"), turnInNpc: npc("elder") }),
+    quest("c", "available", { category: "secret", giverNpc: npc("hermit") }),
+    quest("d", "available"),
+  ] });
+  assert.equal(JSON.stringify([...ui.npcMarks]), '[["elder","?"]]');
+  assert.equal(ui.npcFor(ui.quests[0]).id, "elder");
+  assert.equal(ui.npcFor(ui.quests[3]), null);
+});

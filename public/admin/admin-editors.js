@@ -988,12 +988,16 @@
     const questRequiresSelect = document.getElementById("quest-requires-select");
     const questRequiresInput = document.getElementById("quest-requires-input") || questForm?.elements?.requiresQuestId;
 
+    function questCategoryName(category) {
+      return { main: "Chính Tuyến", daily: "Hàng Ngày", secret: "Nhiệm Vụ Ẩn" }[category] || "Phụ Tuyến";
+    }
+
     function refreshQuestRequiresOptions(selectedId = "") {
       if (!questRequiresSelect) return;
       const opts = ['<option value="">-- Không yêu cầu nhiệm vụ tiên quyết --</option>'];
       questState.quests.forEach((q) => {
         if (q.id === questState.editingId) return;
-        const cat = q.category === "main" ? "Chính Tuyến" : q.category === "daily" ? "Hàng Ngày" : "Phụ Tuyến";
+        const cat = questCategoryName(q.category);
         const isSel = q.id === selectedId;
         opts.push(`<option value="${esc(q.id)}"${isSel ? " selected" : ""}>${esc(q.title || q.id)} · [${cat}]</option>`);
       });
@@ -1171,7 +1175,7 @@
         const id = String(q.id);
         const selected = id === questState.editingId ? "selected" : "";
         const parent = questState.quests.find((entry) => entry.id === q.requiresQuestId);
-        const catBadge = q.category === "main" ? "Chính Tuyến" : q.category === "daily" ? "Hàng Ngày" : "Phụ Tuyến";
+        const catBadge = questCategoryName(q.category);
         return `<button class="editor-list-row ${selected}" type="button" data-quest-id="${esc(id)}">`
           + `<b>${esc(q.title || id)}</b>`
           + `<small>[${catBadge}] · Người giao: ${esc(q.giver || "—")} · Khu vực: ${esc(q.location || "—")}</small>`
