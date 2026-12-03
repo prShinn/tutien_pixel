@@ -349,8 +349,9 @@ const Render = {
     for (const npc of S.npcs) {
       drawables.push({ y: Number(npc.py) + 10, order: 1, sequence: drawOrder++, draw: () => Render.npc(npc, cx, cy) });
     }
+    const monsterRenderNow = Date.now();
     for (const monster of S.monsters) {
-      if (monster.dead) continue;
+      if (monster.dead && !(Number(monster.deathUntil) > monsterRenderNow)) continue;
       const position = interpolated(monster);
       const height = Number(monster.animation?.height || monster.size || 18);
       const view = { ...monster, px: position?.x ?? monster.px, py: position?.y ?? monster.py };
@@ -377,18 +378,12 @@ const Render = {
     if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "front", positionForCaster, ds);
 
     // KPAH Name Tags & HP Bar
-    ctx.font = "bold 3.5px monospace";
-    ctx.textAlign = "center";
-    ctx.lineWidth = 0.6;
-
-    // Vẽ tên người chơi
-    const playerLabelY = localPosition.y - cy - CFG.ACTOR_H - 2.5;
-    ctx.strokeStyle = "#000"; ctx.strokeText(Render.shortName(p.name), localPosition.x - cx, playerLabelY);
-    ctx.fillStyle = S.pkMode === "TAN_SAT" ? "#ff5a4e" : tint; ctx.fillText(Render.shortName(p.name), localPosition.x - cx, playerLabelY);
+    Render.playerNameTag(localPosition.x - cx, localPosition.y - cy, p,
+      S.pkMode === "TAN_SAT" ? "#ff5a4e" : tint);
 
     // Vẽ thanh máu mini cho người chơi
     const pw = CFG.ACTOR_W;
-    const playerBarY = localPosition.y - cy - CFG.ACTOR_H - 1;
+    const playerBarY = localPosition.y - cy - (Number(p.animation?.height) || CFG.ACTOR_H) - 1;
     ctx.fillStyle = "#111"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw, 2);
     ctx.fillStyle = "#cc2222"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw * (Math.max(0, p.hp)/Math.max(1, p.maxHp)), 2);
 
@@ -405,8 +400,8 @@ const Render = {
         ctx.font = "bold 9px monospace";
         ctx.lineWidth = 2;
       } else if (ft.kind === "skill") {
-        ctx.font = "bold 7px monospace";
-        ctx.lineWidth = 2;
+        ctx.font = "bold 4px monospace";
+        ctx.lineWidth = 0.8;
       } else {
         ctx.font = "bold 8px monospace";
         ctx.lineWidth = 2;
@@ -689,9 +684,9 @@ const Render = {
     const recoveryPhase = Math.max(0, (progress - 0.56) / 0.44);
     const windup = windupPhase * windupPhase * (3 - 2 * windupPhase);
     const recovery = recoveryPhase * recoveryPhase * (3 - 2 * recoveryPhase);
-    // Vũ khí không đổi tư thế theo hướng lên/xuống: luôn dùng tư thế ngang như khi quay trái/phải.
-    const up = false;
-    const down = false;
+    // Let weapons aim with the actor so attacks follow the same direction as movement.
+    const up = actor?.direction === "up";
+    const down = actor?.direction === "down";
     const colors = {
       dark: "#211d25",
       metal: "#d8d1b8",
@@ -703,7 +698,8 @@ const Render = {
     ctx.save();
     ctx.translate(pivotX, pivotY);
     if (mirrored) ctx.scale(-1, 1);
-    ctx.scale(0.55, 0.55);
+    // Keep held gear legible at the game's small actor scale without overpowering the sprite.
+    ctx.scale(0.68, 0.68);
 
     if (["sword", "saber", "heavy"].includes(style)) {
       const start = style === "heavy"
@@ -719,14 +715,16 @@ const Render = {
       const ready = up ? -1.5 : down ? 0.85 : -0.78;
       const angleAt = (amount) => start + (finish - start) * amount;
       const angle = progress < 0.2 ? ready + (start - ready) * windup : angleAt(eased) + (ready - finish) * recovery;
-      const bladeLength = style === "heavy" ? 10 : style === "saber" ? 11 : 10;
+      const bladeLength = style === "heavy" ? 13 : style === "saber" ? 14 : 13;
       if (!reduceMotion && progress > 0.24 && progress < 0.64) {
-        for (let index = 5; index > 0; index -= 1) {
-          const trailProgress = Math.max(0, eased - index * 0.065);
-          const tip = pointAt(angleAt(trailProgress), bladeLength + 2);
-          ctx.globalAlpha = (1 - index / 6) * 0.52;
+        // A short stepped arc reads as a swing while keeping the effect crisp and inexpensive.
+        const trailStart = Math.max(0, eased - 0.3);
+        for (let index = 0; index < 7; index += 1) {
+          const trailProgress = trailStart + (eased - trailStart) * (index / 6);
+          const tip = pointAt(angleAt(trailProgress), bladeLength + 3);
+          ctx.globalAlpha = (0.18 + index * 0.075) * Math.min(1, (progress - 0.2) * 8);
           ctx.fillStyle = index % 2 ? colors.glow : colors.trail;
-          ctx.fillRect(Math.round(tip.x), Math.round(tip.y), 1, 1);
+          ctx.fillRect(Math.round(tip.x), Math.round(tip.y), 2, 2);
         }
       }
       ctx.globalAlpha = 1;
@@ -1015,6 +1013,7 @@ const Render = {
       ctx.save();
       // `sy` là điểm chạm đất/chân. Sprite được neo lên trên để mép nước
       // chạm đúng chân, trong khi collision vẫn dùng cùng tọa độ world.
+      ctx.imageSmoothingEnabled = false;
       ctx.translate(bodyX, bodyY);
       ctx.rotate(sway - attackPulse * 0.035 + attackMotion * attackLean * (facingX < 0 ? -1 : 1));
       ctx.scale(1 + attackPulse * 0.035, 1 - attackPulse * 0.025);
@@ -1102,6 +1101,23 @@ const Render = {
     return text.length > max ? text.slice(0, max - 1) + "…" : text;
   },
 
+  playerNameTag(sx, sy, actor, color = "#fff") {
+    const actorHeight = Number(actor?.animation?.height) || CFG.ACTOR_H;
+    const nameY = sy - actorHeight - 2.5;
+    const label = this.shortName(actor?.name || actor?.username);
+    ctx.save();
+    ctx.font = "bold 3.5px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = "#000";
+    ctx.strokeText(label, sx, nameY);
+    ctx.fillStyle = color;
+    ctx.fillText(label, sx, nameY);
+    ctx.restore();
+    return nameY;
+  },
+
   otherPlayer(op, cx, cy) {
     const sx = op.px - cx, sy = op.py - cy;
     const ds = this.displayScale();
@@ -1120,27 +1136,24 @@ const Render = {
       ctx.restore();
     }
     const slaughter = op.pkMode === "TAN_SAT";
-    ctx.font = "4px monospace";
+    ctx.font = "bold 3.5px monospace";
     ctx.textAlign = "center";
     ctx.lineWidth = 0.6;
     ctx.strokeStyle = "#000";
-    const nameY = sy - CFG.ACTOR_H - 2.5;
-    const label = `${slaughter ? "⚔ " : ""}${Render.shortName(op.name)}`;
-    ctx.strokeText(label, sx, nameY);
-    ctx.fillStyle = downed ? "#9a9a9a" : (slaughter ? "#ff5a4e" : "#fff");
-    ctx.fillText(label, sx, nameY);
+    const nameY = this.playerNameTag(sx, sy, op, downed ? "#9a9a9a" : (slaughter ? "#ff5a4e" : "#fff"));
     if (downed) {
       // Dấu hiệu đã hạ gục đối phương: chữ đỏ "TRỌNG THƯƠNG" + đầu lâu trên thân.
-      ctx.font = "bold 4px monospace";
+      ctx.font = "bold 3.5px monospace";
       ctx.strokeText("TRỌNG THƯƠNG", sx, nameY - 5);
       ctx.fillStyle = "#ff3b30";
       ctx.fillText("TRỌNG THƯƠNG", sx, nameY - 5);
-      ctx.font = "7px monospace";
+      ctx.font = "5px monospace";
       ctx.fillText("☠", sx, sy - CFG.ACTOR_H * 0.35);
     } else if (slaughter || Number(op.hp) < Number(op.maxHp)) {
       const bw = CFG.ACTOR_W;
-      ctx.fillStyle = "#111"; ctx.fillRect(sx - bw / 2, sy - CFG.ACTOR_H - 1, bw, 2);
-      ctx.fillStyle = "#cc2222"; ctx.fillRect(sx - bw / 2, sy - CFG.ACTOR_H - 1, bw * (Math.max(0, op.hp) / Math.max(1, op.maxHp || 1)), 2);
+      const barY = sy - (Number(op.animation?.height) || CFG.ACTOR_H) - 1;
+      ctx.fillStyle = "#111"; ctx.fillRect(sx - bw / 2, barY, bw, 2);
+      ctx.fillStyle = "#cc2222"; ctx.fillRect(sx - bw / 2, barY, bw * (Math.max(0, op.hp) / Math.max(1, op.maxHp || 1)), 2);
     }
   },
 
@@ -1150,13 +1163,22 @@ const Render = {
     if (sx < -45 || sx > (cW / ds) + 45 || sy < -45 || sy > (cH / ds) + 45) return;
 
     const now = Date.now();
+    if (this._prefersReducedMotion === undefined) {
+      this._prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || false;
+    }
+    const deathProgress = m.dead
+      ? Math.min(1, Math.max(0, (now - Number(m.deathStartedAt || now)) / 420))
+      : 0;
+    const deathShift = this._prefersReducedMotion ? 0 : deathProgress * 3;
+    const deathScaleY = this._prefersReducedMotion ? 1 : 1 - deathProgress * 0.55;
+    if (m.dead && now >= Number(m.deathUntil || 0)) return;
     const moving = ["chase", "return", "patrol"].includes(m.state);
-    const action = m.hitUntil > now ? "hit" : (m.attackUntil > now || m.state === "attack" ? "attack" : (moving ? "walk" : "idle"));
+    const action = m.dead ? "hit" : (m.hitUntil > now ? "hit" : (m.attackUntil > now ? "attack" : (moving ? "walk" : "idle")));
     const animation = m.animation || { kind: "procedural", width: m.size || 18, height: m.size || 18 };
     const spriteW = Number(animation.width || m.size || 18);
     const spriteH = Number(animation.height || m.size || 18);
 
-    const isTarget = Boolean(S.target && (S.target === m || S.target.id === m.id));
+    const isTarget = Boolean(!m.dead && S.target && (S.target === m || S.target.id === m.id));
     if (isTarget) {
       const t = S.animT * 0.006;
       ctx.save();
@@ -1179,18 +1201,49 @@ const Render = {
     let useSprite = false;
     if (m.img && animation.kind === "grid") {
       const speed = { idle: 220, walk: 120, attack: 86, hit: 120 }[action] || 160;
-      const frame = Math.floor(now / speed) % Number(animation.cols || 4);
-      const row = { idle: 0, walk: 1, attack: 2, hit: 3 }[action] || 0;
-      useSprite = this.drawSprite(m.img, sx, sy, spriteW, spriteH, { col: frame, row, cols: animation.cols || 4, rows: animation.rows || 4 });
+      const columns = Math.max(1, Number(animation.cols) || 4);
+      const attackProgress = Math.min(1, Math.max(0, (now - Number(m.attackStartedAt || now)) / 360));
+      const hitProgress = Math.min(1, Math.max(0, (now - Number(m.hitStartedAt || now)) / 180));
+      const frame = m.dead ? columns - 1
+        : (action === "attack" ? Math.min(columns - 1, Math.floor(attackProgress * columns))
+          : action === "hit" ? Math.min(columns - 1, Math.floor(hitProgress * columns))
+            : (Math.floor(now / speed) + Number(m.animationPhase || 0)) % columns);
+      const row = m.dead ? 3 : ({ idle: 0, walk: 1, attack: 2, hit: 3 }[action] || 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (m.dead) {
+        ctx.globalAlpha = 1 - deathProgress;
+        ctx.translate(sx, sy + deathShift);
+        ctx.scale(1 + (this._prefersReducedMotion ? 0 : deathProgress * 0.08), deathScaleY);
+      } else if (m.direction === "left") {
+        ctx.translate(sx, sy);
+        ctx.scale(-1, 1);
+      }
+      useSprite = this.drawSprite(m.img, m.dead || m.direction === "left" ? 0 : sx,
+        m.dead || m.direction === "left" ? 0 : sy, spriteW, spriteH,
+        { col: frame, row, cols: columns, rows: animation.rows || 4 });
+      ctx.restore();
     } else if (m.img) {
-      useSprite = this.drawAnimatedImage(m.img, sx, sy, spriteW, spriteH, action, m);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (m.dead) {
+        ctx.globalAlpha = 1 - deathProgress;
+        ctx.translate(sx, sy + deathShift);
+        ctx.scale(1 + (this._prefersReducedMotion ? 0 : deathProgress * 0.08), deathScaleY);
+        useSprite = this.drawAnimatedImage(m.img, 0, 0, spriteW, spriteH, action, m);
+      } else if (m.direction === "left") {
+        ctx.translate(sx, sy);
+        ctx.scale(-1, 1);
+        useSprite = this.drawAnimatedImage(m.img, 0, 0, spriteW, spriteH, action, m);
+      } else useSprite = this.drawAnimatedImage(m.img, sx, sy, spriteW, spriteH, action, m);
+      ctx.restore();
     }
     
     if (!useSprite) {
+      ctx.save();
+      if (m.dead) ctx.globalAlpha = 1 - deathProgress;
       const attackProgress = action === "attack"
-        ? (m.attackUntil > now
-          ? Math.max(0, Math.min(1, (now - Number(m.attackStartedAt || now)) / 360))
-          : (m.state === "attack" ? (now % 360) / 360 : 0))
+        ? Math.max(0, Math.min(1, (now - Number(m.attackStartedAt || now)) / 360))
         : 0;
       const attackDir = Number(m.attackDirection || 1);
       const lunge = action === "attack" ? Math.sin(attackProgress * Math.PI) * 3 : 0;
@@ -1229,9 +1282,10 @@ const Render = {
         ctx.fillStyle = "#ffe7a0";
         ctx.fillRect(slashX + attackDir, slashY + 1, 3, 1);
       }
+      ctx.restore();
     }
 
-    if (m.hitUntil > now) {
+    if (!m.dead && m.hitUntil > now) {
       ctx.save();
       const pulse = 0.58 + Math.sin(now * 0.045) * 0.18;
       ctx.globalAlpha = pulse;
@@ -1244,7 +1298,7 @@ const Render = {
       ctx.restore();
     }
     
-    if (m.hp < m.maxHp && m.hp > 0) {
+    if (!m.dead && m.hp < m.maxHp && m.hp > 0) {
       const maxHp = Math.max(1, m.maxHp || 100);
       const hp = Math.max(0, m.hp || 0);
       const barW = Math.max(20, spriteW + 4);
@@ -1727,13 +1781,20 @@ const Render = {
   floatSkill(wx, wy, name, color = "#ffd166") {
     if (!name) return;
     if (!S.floatingTexts) S.floatingTexts = [];
+    const now = Date.now();
+    const label = String(name).trim().slice(0, 18);
+    if (!label) return;
+    const previous = S.floatingTexts.find((entry) => entry.kind === "skill"
+      && entry.text.endsWith(label) && now - Number(entry.createdAt || 0) < 700);
+    if (previous) return;
     S.floatingTexts.push({
-      text: `✦ ${name}`,
+      text: `✦ ${label}`,
       color,
       x: wx,
-      y: wy - 16,
-      life: 1100,
-      maxLife: 1100,
+      y: wy - 12,
+      life: 760,
+      maxLife: 760,
+      createdAt: now,
       kind: "skill",
     });
   },

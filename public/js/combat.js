@@ -332,7 +332,8 @@ const Combat = {
       const critAdd = Math.max(1, Math.round(baseAtk * (0.5 + Combat.critMultiplier())));
       dmg += critAdd;
     }
-    m.hitUntil = Date.now() + 180;
+    m.hitStartedAt = Date.now();
+    m.hitUntil = m.hitStartedAt + 180;
     if (typeof Sound !== "undefined") Sound.play(isCrit ? "crit" : "hit", { isCrit });
     if (typeof SkillVFX !== "undefined") SkillVFX.basicAttack(S.player, m, { critical: isCrit });
     else Render.combatFx(m.px, m.py, isCrit ? "crit" : "hit", isCrit ? "#fff06a" : "#ff765c", isCrit ? 1.25 : 1);
@@ -343,6 +344,7 @@ const Combat = {
     m.hp -= dmg;
     if (m.hp <= 0) {
       m.dead = true;
+      Monster.playDeath(m);
       m.respawnT = m.spawnCD || 10;
       Combat.dropLoot(m);
     }

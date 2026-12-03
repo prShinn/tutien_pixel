@@ -775,16 +775,23 @@ const Net = {
         for (const mData of monsters) {
           const m = S.monsters.find(mon => mon.id === mData.id);
           if (m) {
+            const wasDead = m.dead;
             const tileX = Number(mData.x), tileY = Number(mData.y);
             if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) continue;
             m.tx = mData.x;
             m.ty = mData.y;
             m.tpx = tileX * CFG.TS + CFG.TS / 2;
             m.tpy = tileY * CFG.TS + CFG.TS / 2;
+            const moveX = m.tpx - Number(m.px || 0), moveY = m.tpy - Number(m.py || 0);
+            if (Math.hypot(moveX, moveY) > 1) {
+              if (Math.abs(moveX) >= Math.abs(moveY)) m.direction = moveX < 0 ? "left" : "right";
+              else m.direction = moveY < 0 ? "up" : "down";
+            }
             if (typeof EntitySnapshots !== "undefined") EntitySnapshots.push(m, m.tpx, m.tpy);
             m.hp = Number(mData.hp) ?? m.hp;
             m.state = mData.state || m.state;
             m.dead = !!mData.dead;
+            if (!wasDead && m.dead) Monster.playDeath(m);
           }
         }
       });
@@ -804,8 +811,14 @@ const Net = {
           const tileX = Number(data.x), tileY = Number(data.y);
           if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) continue;
           const previousState = m.state;
+          const wasDead = m.dead;
           m.tpx = tileX * CFG.TS + CFG.TS / 2;
           m.tpy = tileY * CFG.TS + CFG.TS / 2;
+          const moveX = m.tpx - Number(m.px || 0), moveY = m.tpy - Number(m.py || 0);
+          if (Math.hypot(moveX, moveY) > 1) {
+            if (Math.abs(moveX) >= Math.abs(moveY)) m.direction = moveX < 0 ? "left" : "right";
+            else m.direction = moveY < 0 ? "up" : "down";
+          }
           if (Number.isFinite(m.tpx) && Number.isFinite(m.tpy) && typeof EntitySnapshots !== "undefined") {
             EntitySnapshots.push(m, m.tpx, m.tpy);
           }
@@ -819,6 +832,7 @@ const Net = {
           m.targetId = data.targetId || null;
           m.statusEffects = Array.isArray(data.statusEffects) ? data.statusEffects : [];
           m.dead = !!data.dead;
+          if (!wasDead && m.dead) Monster.playDeath(m);
           if (!m.dead && m.state === "attack" && previousState !== "attack") {
             const target = data.targetId === socket.id ? S.player : S.players.get(data.targetId);
             if (target && typeof Monster !== "undefined") Monster.playAttack(m, target, { targetId: data.targetId });
@@ -911,6 +925,7 @@ const Net = {
       socket.on("monster_death", ({ id }) => {
         const m = S.monsters.find((mon) => mon.id === id);
         if (m) {
+          Monster.playDeath(m);
           m.dead = true;
           m.hp = 0;
           if (S.target?.id === id) {
@@ -992,9 +1007,12 @@ const Net = {
         for (const hit of hits) {
           const m = S.monsters.find(mon => mon.id === hit.targetId);
           if (!m) continue;
+          const wasDead = m.dead;
           m.hp = hit.hp;
           m.maxHp = hit.maxHp || m.maxHp;
           m.dead = !!hit.dead;
+          m.hitStartedAt = Date.now();
+          if (!wasDead && m.dead) Monster.playDeath(m);
           if (m.dead && S.target?.id === m.id) {
             S.target = null;
             if (S.player) {
@@ -1018,7 +1036,7 @@ const Net = {
         if (skillCode) {
           if (actor) {
             SkillSystem.animateCast(actor, skill);
-            if (skillName) Render.floatSkill(actor.px, actor.py, skillName);
+            if (attackerId === socket.id && skillName) Render.floatSkill(actor.px, actor.py, skillName);
           }
         } else if (actor) {
           const target = visualHits[0];
@@ -1060,14 +1078,13 @@ const Net = {
         }
       });
 
-      socket.on("player_skill_cast", ({ playerId, skillCode, skillName, effect }) => {
+      socket.on("player_skill_cast", ({ playerId, skillCode, effect }) => {
         const actor = S.players.get(playerId);
         if (!actor) return;
         const skill = typeof SkillVFX !== "undefined" ? SkillVFX.findSkill(skillCode, actor) : null;
         SkillSystem.animateCast(actor, skill);
         if (skill && typeof SkillVFX !== "undefined") SkillVFX.support(skill, actor);
         else Render.combatFx(actor.px, actor.py, "skill", effectColor(effect));
-        if (skillName) Render.floatSkill(actor.px, actor.py, skillName, effectColor(effect));
       });
 
       socket.on("quest_state_update", (snapshot) => {

@@ -16,6 +16,10 @@ const Monster = {
   // Tạo quái vật từ template hoặc data server
   make(data, tx, ty, id = null) {
     const tmpl = data;
+    const monsterId = id || `mon_${Math.random().toString(36).substr(2, 9)}`;
+    const animationPhase = Array.from(String(monsterId)).reduce(
+      (phase, character) => (phase * 31 + character.charCodeAt(0)) >>> 0, 0,
+    ) % 4;
     // Đảm bảo các giá trị số luôn hợp lệ
     const hp = Number(data.hp || (tmpl.hp + randInt(0, Math.floor(tmpl.hp * 0.2))));
     const maxHp = Number(data.maxHp || hp);
@@ -25,7 +29,8 @@ const Monster = {
     
     return {
       ...tmpl,
-      id: id || `mon_${Math.random().toString(36).substr(2, 9)}`, 
+      id: monsterId,
+      animationPhase,
       hp,
       maxHp,
       atk,
@@ -203,8 +208,20 @@ const Monster = {
     m.attackStartedAt = alreadyAnimating ? m.attackStartedAt : now;
     m.attackUntil = Math.max(Number(m.attackUntil || 0), now + 360);
     m.attackTargetId = targetKey;
-    m.attackDirection = Number(target.px ?? target.x ?? 0) < Number(m.px || 0) ? -1 : 1;
+    const dx = Number(target.px ?? target.x ?? 0) - Number(m.px || 0);
+    const dy = Number(target.py ?? target.y ?? 0) - Number(m.py || 0);
+    m.attackDirection = dx < 0 ? -1 : 1;
+    if (Math.abs(dx) >= Math.abs(dy)) m.direction = dx < 0 ? "left" : "right";
+    else m.direction = dy < 0 ? "up" : "down";
     if (!alreadyAnimating && typeof SkillVFX !== "undefined") SkillVFX.monsterAttack(m, target, outcome);
+  },
+
+  playDeath(m) {
+    if (!m) return;
+    const now = Date.now();
+    if (Number(m.deathUntil) > now) return;
+    m.deathStartedAt = now;
+    m.deathUntil = now + 420;
   },
 
   _moveTowardsTarget(m, speed) {
@@ -212,6 +229,8 @@ const Monster = {
       tdy = m.tpy - m.py,
       td = Math.hypot(tdx, tdy);
     if (td > 3 && m.state !== "idle") {
+      if (Math.abs(tdx) >= Math.abs(tdy)) m.direction = tdx < 0 ? "left" : "right";
+      else m.direction = tdy < 0 ? "up" : "down";
       const vx = (tdx / td) * speed,
         vy = (tdy / td) * speed;
       const nx = m.px + vx,
@@ -282,6 +301,8 @@ const Monster = {
     m.atk = tmpl.atk + randInt(0, 3);
     m.def = tmpl.def;
     m.dead = false;
+    m.deathStartedAt = 0;
+    m.deathUntil = 0;
     m.state = "idle";
     m.atkCd = 0;
     m.px = m.hx;
