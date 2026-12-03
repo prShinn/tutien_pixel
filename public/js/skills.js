@@ -1097,7 +1097,8 @@ const SkillSystem = {
       rows.push(['Hồi chiêu', `${this.skillCooldownSeconds(skill)}s`]);
       const aoeRadius = Number(skill.aoeR ?? skill.dienRong ?? 0);
       const rangeScale = Number(CFG?.SKILL_RANGE_SCALE) || 1;
-      rows.push(['Tầm đánh', aoeRadius > 0 || skill.aoe === true ? `Diện rộng r${aoeRadius}` : `${Math.round(Combat.skillRange(skill, S.player))} ô`]);
+      if (skill.targetType !== 'SELF') rows.push(['Tầm đánh', `${Math.round(Combat.skillRange(skill, S.player))} ô`]);
+      if (aoeRadius > 0 || skill.aoe === true) rows.push(['Diện rộng', `r${aoeRadius}`]);
       if (skill.targetType === 'SELF') rows.push(['Mục tiêu', 'Bản thân']);
       else if (skill.targetType === 'ENEMY') rows.push(['Mục tiêu', 'Kẻ địch']);
       const effect = String(skill.effect || skill.sfx_code || '').toLowerCase();

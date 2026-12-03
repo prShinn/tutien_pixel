@@ -3,7 +3,7 @@
 // 1. DÙNG ĐỂ LÀM GÌ:
 //    - Giao diện Lò Rèn Cường Hóa trang bị (+0 → +15 theo KPAH / HSO / MU Online).
 //    - Xem trước hoạt ảnh 2D lấp lánh trên Canvas, chỉ số cộng thêm (+N → +(N+1)),
-//      tỷ lệ thành công (+15% nếu có Dòng May Mắn), tiêu hao Ngọc + Xu + Linh Thạch,
+//      tỷ lệ thành công (+15% nếu có Dòng May Mắn), tiêu hao Ngọc + Xu + Bạc,
 //      tùy chọn Bùa Bảo Vệ (CHARM_BAO_VE), và lịch sử cường hóa từ Backend.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
@@ -14,6 +14,7 @@ const ForgeUI = {
   _useProtection: false,
   _filter: "ALL", // ALL | EQUIPPED | BAG
   _pending: false,
+  _effectUntil: 0,
   _loading: false,
   _error: "",
   _lastResult: null,
@@ -296,10 +297,11 @@ const ForgeUI = {
       return;
     }
     if (!plan.canEnhance) {
-      const msg = !plan.gemsEnough ? "Thiếu Ngọc cường hóa." : !plan.xuEnough ? "Không đủ Xu." : !plan.ltEnough ? "Không đủ Linh Thạch." : "Không đủ Bùa Bảo Vệ.";
+      const msg = !plan.gemsEnough ? "Thiếu Ngọc cường hóa." : !plan.xuEnough ? "Không đủ Xu." : !plan.ltEnough ? "Không đủ Bạc." : "Không đủ Bùa Bảo Vệ.";
       UI.notify(msg, "warning");
       return;
     }
+    this._effectUntil = 0;
     this._pending = true;
     this.render();
     try {
@@ -312,6 +314,7 @@ const ForgeUI = {
       }
       Net.applyPlayerSnapshot(response.player, { render: false });
       this._lastResult = response.result;
+      this._effectUntil = performance.now() + 900;
       this._logs = [
         {
           id: response.result.logId || Date.now(),
@@ -531,8 +534,9 @@ const ForgeUI = {
     const plan = this._planPreview(selected);
     const rarityMeta = typeof ItemFX !== "undefined" ? (ItemFX.RARITY_META[selected.rarity] || ItemFX.RARITY_META.NORMAL) : { label: selected.rarity || "Thường", color: "#e6edf3" };
 
+    const resultEffect = !this._pending && performance.now() < this._effectUntil ? " craft-aura craft-aura-result" : "";
     const resultBanner = this._lastResult
-      ? `<div class="forge-result-banner outcome-${this._escapeHtml(String(this._lastResult.outcome || "").toLowerCase())}">
+      ? `<div class="forge-result-banner outcome-${this._escapeHtml(String(this._lastResult.outcome || "").toLowerCase())}${resultEffect}">
           <strong>${this._escapeHtml(this.OUTCOME_TEXT[this._lastResult.outcome] || this._lastResult.outcome)}</strong>
           <span>${this._escapeHtml(this._lastResult.itemName)} (+${Number(this._lastResult.fromLevel || 0)} → +${Number(this._lastResult.toLevel || 0)})</span>
         </div>`
@@ -577,10 +581,11 @@ const ForgeUI = {
           </div>
           <small>Cơ bản ${basePct}%${luckPct > 0 ? ` + May Mắn ${luckPct}%` : ""}</small>
         </div>
+        <div class="phead craft-section-title">Nguyên liệu và chi phí · Có / Cần</div>
         <div class="forge-materials">
           ${gemsHtml}
           <div class="forge-mat-pill ${plan.xuEnough ? "ok" : "miss"}"><span>🪙 Xu</span><b>${plan.xuHave.toLocaleString("vi-VN")}/${plan.costXu.toLocaleString("vi-VN")}</b></div>
-          ${plan.costLinhThach > 0 ? `<div class="forge-mat-pill ${plan.ltEnough ? "ok" : "miss"}"><span>💠 Linh Thạch</span><b>${plan.ltHave.toLocaleString("vi-VN")}/${plan.costLinhThach.toLocaleString("vi-VN")}</b></div>` : ""}
+          ${plan.costLinhThach > 0 ? `<div class="forge-mat-pill ${plan.ltEnough ? "ok" : "miss"}"><span>🥈 Bạc</span><b>${plan.ltHave.toLocaleString("vi-VN")}/${plan.costLinhThach.toLocaleString("vi-VN")}</b></div>` : ""}
         </div>
         <label class="forge-protect-row ${plan.riskAllowsCharm ? "" : "muted"}">
           <input type="checkbox" ${plan.useProtection ? "checked" : ""} ${charmDisabled ? "disabled" : ""} onchange="ForgeUI.toggleProtection(this.checked)" />
@@ -603,7 +608,7 @@ const ForgeUI = {
     detailEl.innerHTML = `
       ${errorBanner}
       ${resultBanner}
-      <div class="forge-detail-head">
+      <div class="forge-detail-head${this._pending ? " craft-aura craft-aura-forge" : ""}">
         <canvas id="forge-preview-canvas" width="96" height="96"></canvas>
         <div class="forge-detail-title">
           <h3 style="color:${rarityMeta.color}">${this._escapeHtml(selected.name || selected.id)}${selected.enhanceLevel > 0 ? ` +${selected.enhanceLevel}` : ""}</h3>
@@ -617,10 +622,10 @@ const ForgeUI = {
         </div>
       </div>
       ${upgradeSection}
-      <div class="forge-logs-box">
-        <div class="phead">NHẬT KÝ LÒ RÈN</div>
+      <details class="forge-logs-box">
+        <summary class="phead">Nhật ký lò rèn</summary>
         ${logsHtml}
-      </div>
+      </details>
     `;
 
     this._drawPreviewCanvas(performance.now());

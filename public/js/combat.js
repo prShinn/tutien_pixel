@@ -44,6 +44,8 @@ const Combat = {
     const prof = this.PROFESSION_RANGE[player?.profession];
     if (prof) {
       const { lo, hi, min, max } = prof.skill;
+      // Khớp BE: Trấn Phái hệ Phong đánh xa hơn các hệ khác.
+      if (/_BT_PHONG$/.test(String(skill?.code || ""))) return (max + 6) * CFG.TS;
       // Khớp BE: tuyệt kỹ (tầng 5) và Trấn Phái đỉnh cao (_BT_) đạt tầm tối đa của nghề.
       if (Number(skill?.tier) >= 5 || /_BT_/.test(String(skill?.code || ""))) return max * CFG.TS;
       const t = Math.min(1, Math.max(0, (raw - lo) / (hi - lo)));
@@ -75,7 +77,7 @@ const Combat = {
     // Ưu tiên theo chỉ số cao nhất
     const max = Math.max(str, agi, vit, ene);
 
-    if (str === max) return { id: "WARRIOR", name: "Chiến Binh", color: "#ff4444" };
+    if (str === max) return { id: "WARRIOR", name: "Kiếm Khách", color: "#ff4444" };
     if (vit === max) return { id: "GLADIATOR", name: "Đấu Sĩ", color: "#ffaa44" };
     if (ene === max) return { id: "MAGE", name: "Pháp Sư", color: "#4488ff" };
     if (agi === max) return { id: "ASSASSIN", name: "Sát Thủ", color: "#44ffaa" };

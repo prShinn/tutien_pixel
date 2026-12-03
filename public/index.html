@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Vạn Cổ Đế Tôn</title>
-    <link rel="stylesheet" href="./css/style.css?v=9" />
-    <link rel="stylesheet" href="./css/game-hub.css?v=19" />
+    <link rel="stylesheet" href="./css/style.css?v=10" />
+    <link rel="stylesheet" href="./css/game-hub.css?v=22" />
   </head>
   <body>
     <!-- ══════════════════════════════════════ SCREEN: AUTH -->
@@ -295,7 +295,7 @@
         <div class="online-badge" id="online-badge">● Offline</div>
         <button id="btn-pk-mode" class="pk-toggle" type="button" data-mode="TU_LUYEN" title="Tu luyện: chỉ bị người đang Tàn sát tấn công. Tàn sát: đánh được mọi người, ai cũng đánh được mình. Thành/làng luôn an toàn." onclick="Combat.togglePkMode()">🕊 Tu luyện</button>
         <div class="hud-xu" title="Xu"><span class="pixel-icon icon-coins" aria-hidden="true"></span><span id="ui-xu">0</span></div>
-        <div class="hud-xu hud-linh-thach" title="Linh Thạch"><span aria-hidden="true">💠</span><span id="ui-linh-thach">0</span></div>
+        <div class="hud-xu hud-linh-thach" title="Bạc"><span aria-hidden="true">🥈</span><span id="ui-linh-thach">0</span></div>
       </div>
 
       <button id="btn-hud-layout" class="hud-layout-toggle" type="button" aria-expanded="true" aria-controls="kpah-chat-log map-widget quest-tracker game-controls-hint" aria-label="Thu gọn giao diện" title="Thu gọn giao diện" onclick="UI.toggleHudLayout()">HUD −</button>
@@ -353,7 +353,7 @@
           <button class="kpah-btn" type="button" aria-label="Mở sổ nhiệm vụ" title="Nhiệm vụ (Q)" onclick="QuestUI.toggle()"><span class="pixel-icon icon-quest" aria-hidden="true"></span><span class="hub-btn-label">Nhiệm Vụ</span><kbd>Q</kbd></button>
           <button class="kpah-btn" type="button" aria-label="Mở hộp thư" title="Hộp Thư Tu Sĩ" onclick="GameHub.openMail()"><span aria-hidden="true">✉️</span><span class="hub-btn-label">Hộp Thư</span><span class="hub-badge" id="mail-badge" hidden>0</span></button>
           <button class="kpah-btn" type="button" aria-label="Mở phúc lợi và điểm danh" title="Phúc Lợi · Điểm Danh" onclick="GameHub.openHub('checkin')"><span aria-hidden="true">🎁</span><span class="hub-btn-label">Phúc Lợi</span><span class="hub-dot" id="hub-badge" hidden></span></button>
-          <button class="kpah-btn" type="button" aria-label="Mở Kỳ Trân Các" title="Kỳ Trân Các (Linh Thạch)" onclick="GameHub.openHub('premium')"><span aria-hidden="true">💠</span><span class="hub-btn-label">Kỳ Trân</span></button>
+          <button class="kpah-btn" type="button" aria-label="Mở Kỳ Trân Các" title="Kỳ Trân Các (Bạc)" onclick="GameHub.openHub('premium')"><span aria-hidden="true">🥈</span><span class="hub-btn-label">Kỳ Trân</span></button>
           <button class="kpah-btn" type="button" aria-label="Mở bản đồ đại lục" title="Bản đồ đại lục" onclick="UI.toggleContinent()"><span class="pixel-icon icon-map" aria-hidden="true"></span><span class="hub-btn-label">Đại lục</span></button>
           <button class="kpah-btn" type="button" aria-label="Mở khung chat" title="Chat" onclick="UI.toggleChat()"><span class="pixel-icon icon-chat" aria-hidden="true"></span><span class="hub-btn-label">Chat</span></button>
           <button class="kpah-btn" type="button" id="btn-auto" aria-label="Bật hoặc tắt tự động chiến đấu" title="Tự động chiến đấu" onclick="toggleAuto()"><span class="pixel-icon icon-auto" aria-hidden="true"></span><span class="hub-btn-label">Tự Động</span></button>
@@ -529,7 +529,7 @@
           <span class="modal-title" id="alchemy-title">🔥 Lò Luyện Đan</span>
           <div class="alchemy-wallet">
             <span class="modal-xu">🪙 <em id="alchemy-xu">0</em> Xu</span>
-            <span class="modal-lt">💠 <em id="alchemy-linhthach">0</em> Linh Thạch</span>
+            <span class="modal-lt">🥈 <em id="alchemy-linhthach">0</em> Bạc</span>
           </div>
           <button class="modal-close-btn" type="button" onclick="AlchemyUI.close()">✕ Đóng</button>
         </div>
@@ -565,7 +565,7 @@
           <span class="modal-title" id="forge-title">⚒️ Lò Rèn Cường Hóa (+0 → +15)</span>
           <div class="alchemy-wallet">
             <span class="modal-xu">🪙 <em id="forge-xu">0</em> Xu</span>
-            <span class="modal-lt">💠 <em id="forge-linhthach">0</em> Linh Thạch</span>
+            <span class="modal-lt">🥈 <em id="forge-linhthach">0</em> Bạc</span>
           </div>
           <button class="modal-close-btn" type="button" onclick="ForgeUI.close()">✕ Đóng</button>
         </div>
@@ -575,7 +575,6 @@
             <button type="button" class="sbtn forge-filter-btn" data-forge-filter="EQUIPPED" onclick="ForgeUI.setFilter('EQUIPPED')">Đang Mặc</button>
             <button type="button" class="sbtn forge-filter-btn" data-forge-filter="BAG" onclick="ForgeUI.setFilter('BAG')">Trong Túi</button>
           </div>
-          <span class="forge-hint">Thất bại +4..+7 rớt 1 cấp · +8..+15 về +0 (không mất đồ)</span>
         </div>
         <div class="forge-body">
           <div id="forge-equip-list" class="forge-list" aria-label="Danh sách trang bị"></div>
@@ -594,7 +593,7 @@
         <div class="bt-modal-body">
           <p id="breakthrough-target-label" class="bt-target-label"></p>
           <div id="breakthrough-pill-list" class="bt-pill-list"></div>
-          <p class="bt-warning">⚠️ Nếu đột phá thất bại: tiêu hao viên đan đã chọn, bị lùi 1 tiểu tầng cảnh giới và mất Xu + Linh Thạch phí phá cảnh.</p>
+          <p class="bt-warning">⚠️ Nếu đột phá thất bại: tiêu hao viên đan đã chọn, bị lùi 1 tiểu tầng cảnh giới và mất Xu + Bạc phí phá cảnh.</p>
           <div class="bt-actions">
             <button type="button" class="sbtn" onclick="Cultivation.closeBreakthroughModal()">Hủy</button>
             <button type="button" class="sbtn bt-confirm-btn" onclick="Cultivation.confirmBreakthrough()">⚡ Bắt Đầu Phá Cảnh</button>
@@ -644,7 +643,7 @@
         </header>
         <div class="hub-tabs" role="tablist" aria-label="Phân mục Tiên Duyên Các">
           <button type="button" role="tab" data-hub-tab="checkin" aria-selected="true" onclick="GameHub.switchTab('checkin')">🎁 Điểm Danh 7 Ngày</button>
-          <button type="button" role="tab" data-hub-tab="premium" aria-selected="false" onclick="GameHub.switchTab('premium')">💠 Kỳ Trân Các</button>
+          <button type="button" role="tab" data-hub-tab="premium" aria-selected="false" onclick="GameHub.switchTab('premium')">🥈 Kỳ Trân Các</button>
           <button type="button" role="tab" data-hub-tab="ledger" aria-selected="false" onclick="GameHub.switchTab('ledger')">📜 Sổ Cái Ví</button>
         </div>
         <div class="hub-modal-body">
@@ -663,8 +662,8 @@
 
           <section data-hub-pane="premium" class="hub-pane" hidden>
             <div class="hub-toolbar">
-              <span>Kỳ Trân Các · Chi tiêu bằng Linh Thạch</span>
-              <strong>💠 <span id="premium-wallet-lt">0</span> Linh Thạch</strong>
+              <span>Kỳ Trân Các · Chi tiêu bằng Bạc</span>
+              <strong>🥈 <span id="premium-wallet-lt">0</span> Bạc</strong>
             </div>
             <div id="premium-shop-list" class="hub-scroll-list"></div>
           </section>
@@ -674,7 +673,7 @@
               <div class="hub-filter-group">
                 <button type="button" class="sbtn active" data-ledger-currency="ALL" aria-pressed="true" onclick="GameHub.loadLedger(true, 'ALL')">Tất cả</button>
                 <button type="button" class="sbtn" data-ledger-currency="XU" aria-pressed="false" onclick="GameHub.loadLedger(true, 'XU')">Xu</button>
-                <button type="button" class="sbtn" data-ledger-currency="LINH_THACH" aria-pressed="false" onclick="GameHub.loadLedger(true, 'LINH_THACH')">Linh Thạch</button>
+                <button type="button" class="sbtn" data-ledger-currency="LINH_THACH" aria-pressed="false" onclick="GameHub.loadLedger(true, 'LINH_THACH')">Bạc</button>
               </div>
               <small id="ledger-wallet-summary"></small>
             </div>
@@ -742,6 +741,6 @@
         <button type="button" onclick="window.location.reload()">Tải lại game</button>
       </section>
     </div>
-    <script src="./js/bootstrap.js?v=69"></script>
+    <script src="./js/bootstrap.js?v=70"></script>
   </body>
 </html>

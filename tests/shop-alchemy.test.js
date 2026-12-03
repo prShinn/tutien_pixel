@@ -208,6 +208,7 @@ test("AlchemyUI loads recipes, brews mutated result via BE, and Cultivation hand
 
   let btCalls = [];
   const ctx = vm.createContext({
+    performance,
     document: doc,
     authToken: "jwt-123",
     API: { PATHS: { alchemy: { recipes: "/api/alchemy/recipes", history: "/api/alchemy/history", brew: "/api/player/alchemy/brew" }, player: { breakthrough: "/api/player/cultivation/breakthrough" } } },

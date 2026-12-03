@@ -254,6 +254,7 @@ const Cultivation = {
   getAvailableBreakthroughPills(p = S.player) {
     const groupCode = p?.canhGioi?.danPhaCanh;
     if (!groupCode) return [];
+    const canFail = Number(p.canhGioi.stt) >= 4;
     const results = [];
     for (const entry of S.inventory || []) {
       const count = Math.max(0, Number(entry.count ?? entry.quantity ?? 0));
@@ -270,7 +271,7 @@ const Cultivation = {
         quality: item.quality || "HA_PHAM",
         qualityTier: Number(item.qualityTier || (rate >= 1 ? 4 : rate >= 0.9 ? 3 : rate >= 0.8 ? 2 : 1)),
         qualityLabel: item.qualityLabel || (rate >= 1 ? "Cực phẩm" : rate >= 0.9 ? "Thượng phẩm" : rate >= 0.8 ? "Trung phẩm" : "Hạ phẩm"),
-        breakthroughRate: rate,
+        breakthroughRate: canFail ? rate : 1,
         count,
       });
     }
@@ -337,7 +338,7 @@ const Cultivation = {
       if (outcome.success === false || outcome.type === "realm_breakthrough_failed") {
         const ratePct = Math.round(Number(outcome.breakthroughRate || 0.7) * 100);
         const realmName = S.player.canhGioi?.tenCanhGioi || S.player.tenCanhGioi || outcome.toRealmCode || "";
-        const ltPart = Number(outcome.linhThachLost || 0) > 0 ? ` & ${outcome.linhThachLost} Linh Thạch` : "";
+        const ltPart = Number(outcome.linhThachLost || 0) > 0 ? ` & ${outcome.linhThachLost} Bạc` : "";
         const msg = `Phá cảnh thất bại (${ratePct}%)! Lùi về ${realmName} tầng ${outcome.toStage || S.player.tangTuVi}, mất đan, ${outcome.xuLost || 0} Xu${ltPart}.`;
         UI.notify(msg, "error");
         UI.log(`⚠️ ${msg}`, "system");
@@ -347,6 +348,7 @@ const Cultivation = {
         UI.notify(major ? "🌟 Thăng đại cảnh giới thành công!" : `⚡ Đột phá tầng ${S.player.tangTuVi} thành công!`, "success");
         if (typeof Sound !== "undefined") Sound.play(major ? "breakthrough" : "levelUp");
         this.showBreakthroughEffect(major);
+        if (major && typeof QuestUI !== "undefined") void QuestUI.refresh();
       }
       UI.buildInv();
       UI.update();

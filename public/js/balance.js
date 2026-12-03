@@ -149,7 +149,7 @@ function affinityProfile(attacker, defender, attackerStrength = 1, defenderStren
 
 // Phải khớp PROFESSIONS ở BE (src/data/balance.js). BE là nguồn sự thật cho sát thương.
 const PROFESSIONS = Object.freeze({
-  MELEE: { name: "Cận chiến", color: "#ff6b55", attack: "pAtk", weights: { str: 4 }, scaling: { str: 1 }, hint: "Sát thương theo Sức Mạnh · Vũ khí tân thủ: Kiếm Gỗ" },
+  MELEE: { name: "Kiếm Khách", color: "#ff6b55", attack: "pAtk", weights: { str: 4 }, scaling: { str: 1 }, hint: "Sát thương theo Sức Mạnh · Vũ khí tân thủ: Kiếm Gỗ" },
   ARCHER: { name: "Cung thủ", color: "#5fe0a0", attack: "pAtk", weights: { agi: 3.2, str: 1 }, scaling: { agi: 0.75, str: 0.25 }, hint: "Sát thương theo Nhanh Nhẹn (chính) + Sức Mạnh (phụ) · Vũ khí tân thủ: Cung Gỗ" },
   MAGE: { name: "Pháp sư", color: "#6aa8ff", attack: "mAtk", weights: { ene: 4 }, scaling: { ene: 1 }, hint: "Sát thương theo Năng Lượng · Vũ khí tân thủ: Gậy Gỗ" },
 });

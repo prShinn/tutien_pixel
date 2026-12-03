@@ -2,7 +2,7 @@
 // FILE: public/js/alchemy.js
 // 1. DÙNG ĐỂ LÀM GÌ:
 //    - Giao diện Lò Luyện Đan: Xem công thức theo 4 phẩm chất (Hạ/Trung/Thượng/Cực), kiểm tra
-//      nguyên liệu + Linh Thạch Nhỏ + Xu + Linh Thạch ví, luyện đan qua BE (/api/player/alchemy/brew)
+//      nguyên liệu + Hạ Phẩm Linh Thạch + Xu + Bạc, luyện đan qua BE (/api/player/alchemy/brew)
 //      với cơ chế thành công <= 70% và 5% đột biến nâng phẩm, cùng lịch sử luyện đan.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
@@ -15,6 +15,7 @@ const AlchemyUI = {
   _selectedCode: null,
   _lastResult: null,
   _brewPending: false,
+  _effectUntil: 0,
   _loading: false,
   _error: "",
   _lastSyncSig: null,
@@ -188,9 +189,9 @@ const AlchemyUI = {
     if (!reasons.length) return "";
     const labels = [];
     if (reasons.includes("REALM_TOO_LOW")) labels.push(`Cần cảnh giới bậc ${recipe.requiredRealmStt}`);
-    if (reasons.includes("INSUFFICIENT_INGREDIENTS")) labels.push("Thiếu nguyên liệu / Linh Thạch Nhỏ");
+    if (reasons.includes("INSUFFICIENT_INGREDIENTS")) labels.push("Thiếu nguyên liệu / Hạ Phẩm Linh Thạch");
     if (reasons.includes("INSUFFICIENT_XU")) labels.push(`Thiếu Xu (${recipe.costXu})`);
-    if (reasons.includes("INSUFFICIENT_LINH_THACH")) labels.push(`Thiếu Linh Thạch (${recipe.costLinhThach})`);
+    if (reasons.includes("INSUFFICIENT_LINH_THACH")) labels.push(`Thiếu Bạc (${recipe.costLinhThach})`);
     return labels.join(" · ");
   },
 
@@ -203,6 +204,7 @@ const AlchemyUI = {
       UI.notify(this.missingReasonLabel(recipe) || "Chưa đủ điều kiện luyện đan.", "warning");
       return;
     }
+    this._effectUntil = 0;
     this._brewPending = true;
     this.render();
     try {
@@ -212,6 +214,7 @@ const AlchemyUI = {
       }
       Net.applyPlayerSnapshot(response.player, { render: false });
       this._lastResult = response.result;
+      this._effectUntil = performance.now() + 900;
       this.syncRecipeStatesFromPlayer();
       UI.buildInv();
       UI.update();
@@ -225,7 +228,7 @@ const AlchemyUI = {
         UI.log(`🔥 Luyện thành công ${res.outputItemName || res.outputItemCode}`, "loot");
         if (typeof Sound !== "undefined") Sound.play("levelUp");
       } else {
-        UI.notify(`💨 Nổ lò thất bại! Đã mất nguyên liệu, ${res.costXu} Xu${res.costLinhThach ? ` và ${res.costLinhThach} Linh Thạch` : ""}.`, "error");
+        UI.notify(`💨 Nổ lò thất bại! Đã mất nguyên liệu, ${res.costXu} Xu${res.costLinhThach ? ` và ${res.costLinhThach} Bạc` : ""}.`, "error");
         UI.log(`💨 Luyện ${recipe.name} thất bại (${Math.round((res.craftSuccessRate || 0) * 100)}%), mất nguyên liệu.`, "system");
         if (typeof Sound !== "undefined") Sound.play("hit");
       }
@@ -360,9 +363,7 @@ const AlchemyUI = {
       const meta = document.createElement("div");
       meta.className = "alchemy-row-meta";
       const rateTxt = `Thành công ${Math.round(Number(recipe.craftSuccessRate || 0) * 100)}%`;
-      const ltTxt = recipe.costLinhThach > 0 ? ` + ${recipe.costLinhThach} LT` : "";
-      const statusTxt = recipe.canCraft ? "✅ Đủ ĐK" : "⛔ Thiếu";
-      meta.textContent = `${rateTxt} · ${recipe.costXu} Xu${ltTxt} · ${statusTxt}`;
+      meta.textContent = `${rateTxt} · ${recipe.canCraft ? "Có thể luyện" : "Chưa đủ điều kiện"}`;
 
       row.append(top, meta);
       listEl.appendChild(row);
@@ -382,6 +383,7 @@ const AlchemyUI = {
 
     const head = document.createElement("div");
     head.className = "alchemy-detail-head";
+    if (this._brewPending) head.classList.add("craft-aura", "craft-aura-alchemy");
     const title = document.createElement("h3");
     title.className = "alchemy-detail-title";
     title.textContent = recipe.name;
@@ -411,7 +413,7 @@ const AlchemyUI = {
 
     const ingHead = document.createElement("div");
     ingHead.className = "phead";
-    ingHead.textContent = "NGUYÊN LIỆU & CHI PHÍ";
+    ingHead.textContent = "Nguyên liệu và chi phí · Có / Cần";
 
     const ingList = document.createElement("div");
     ingList.className = "alchemy-ing-list";
@@ -443,7 +445,7 @@ const AlchemyUI = {
       const ltRow = document.createElement("div");
       ltRow.className = `alchemy-ing-row ${walletLt >= recipe.costLinhThach ? "ok" : "short"}`;
       const ltLabel = document.createElement("span");
-      ltLabel.textContent = "💠 Chi phí Linh Thạch (Ví)";
+      ltLabel.textContent = "🥈 Chi phí Bạc (Ví)";
       const ltQty = document.createElement("span");
       ltQty.className = "alchemy-ing-qty";
       ltQty.textContent = `${walletLt.toLocaleString("vi-VN")} / ${recipe.costLinhThach.toLocaleString("vi-VN")}`;
@@ -456,7 +458,10 @@ const AlchemyUI = {
     const currentRealmStt = Number(S.player?.canhGioi?.stt || S.player?.realm || 1);
     const reqNote = document.createElement("div");
     reqNote.className = `alchemy-req-note ${currentRealmStt >= Number(recipe.requiredRealmStt || 1) ? "ok" : "short"}`;
-    reqNote.textContent = `📜 Yêu cầu cảnh giới: ${realmName} · Thất bại mất toàn bộ nguyên liệu, Linh Thạch Nhỏ, Xu & Linh Thạch đã bỏ vào lò.`;
+    reqNote.textContent = `Cảnh giới yêu cầu: ${realmName} · ${currentRealmStt >= Number(recipe.requiredRealmStt || 1) ? "Đã đạt" : "Chưa đạt"}`;
+    const risk = document.createElement("p");
+    risk.className = "craft-risk";
+    risk.textContent = "Nếu thất bại, nguyên liệu và chi phí đã dùng sẽ mất.";
 
     const actions = document.createElement("div");
     actions.className = "alchemy-actions";
@@ -471,20 +476,21 @@ const AlchemyUI = {
         ? "🔥 Khai Lò Luyện Đan"
         : `⛔ ${this.missingReasonLabel(recipe)}`;
     brewBtn.onclick = () => this.brewSelected();
-    actions.appendChild(brewBtn);
+    actions.append(risk, brewBtn);
 
-    container.append(head, desc, statsBox, ingHead, ingList, reqNote, actions);
+    container.append(head, desc, statsBox, reqNote, ingHead, ingList, actions);
 
     if (this._lastResult && this._lastResult.recipeCode === recipe.code) {
       const banner = document.createElement("div");
       const res = this._lastResult;
       const tone = res.outcome === "MUTATED" ? "mutated" : res.outcome === "SUCCESS" ? "success" : "failed";
       banner.className = `alchemy-result-banner ${tone}`;
+      if (!this._brewPending && performance.now() < this._effectUntil) banner.classList.add("craft-aura", "craft-aura-result");
       banner.textContent = res.outcome === "MUTATED"
         ? `✨ ĐẠI THÀNH ĐỘT BIẾN! Luyện ra ${res.outputItemName || res.outputItemCode}!`
         : res.outcome === "SUCCESS"
           ? `🔥 Luyện thành công ${res.outputItemName || res.outputItemCode}!`
-          : `💨 Nổ lò thất bại! Hao tổn nguyên liệu, ${res.costXu} Xu${res.costLinhThach ? ` & ${res.costLinhThach} Linh Thạch` : ""}.`;
+          : `💨 Nổ lò thất bại! Hao tổn nguyên liệu, ${res.costXu} Xu${res.costLinhThach ? ` & ${res.costLinhThach} Bạc` : ""}.`;
       container.appendChild(banner);
     }
   },
@@ -517,7 +523,7 @@ const AlchemyUI = {
       meta.className = "alchemy-history-meta";
       const outPart = row.outputItemName ? `Thu được: ${row.outputItemName}` : "Hao tổn nguyên liệu";
       const timePart = row.createdAt ? new Date(row.createdAt).toLocaleString("vi-VN") : "";
-      meta.textContent = `${outPart} · Chi phí ${row.costXu} Xu${row.costLinhThach ? ` + ${row.costLinhThach} LT` : ""} · ${timePart}`;
+      meta.textContent = `${outPart} · Chi phí ${row.costXu} Xu${row.costLinhThach ? ` + ${row.costLinhThach} Bạc` : ""} · ${timePart}`;
       card.append(title, meta);
       container.appendChild(card);
     }

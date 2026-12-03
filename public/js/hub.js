@@ -149,7 +149,7 @@ const GameHub = {
       attWrap.className = "mail-attachments";
       const att = mail.attachments || {};
       if (Number(att.xu) > 0) attWrap.appendChild(this._pill(`🪙 +${Number(att.xu).toLocaleString()} Xu`));
-      if (Number(att.linhThach) > 0) attWrap.appendChild(this._pill(`💠 +${Number(att.linhThach).toLocaleString()} Linh Thạch`, "premium"));
+      if (Number(att.linhThach) > 0) attWrap.appendChild(this._pill(`🥈 +${Number(att.linhThach).toLocaleString()} Bạc`, "premium"));
       if (Number(att.tuVi) > 0) attWrap.appendChild(this._pill(`✨ +${Number(att.tuVi).toLocaleString()} Tu Vi`));
       for (const entry of Array.isArray(att.items) ? att.items : []) {
         const def = CFG.ITEMS?.[entry.itemCode];
@@ -191,7 +191,7 @@ const GameHub = {
     const r = res.result || {};
     const parts = [];
     if (r.xu > 0) parts.push(`+${r.xu} Xu`);
-    if (r.linhThach > 0) parts.push(`+${r.linhThach} Linh Thạch`);
+    if (r.linhThach > 0) parts.push(`+${r.linhThach} Bạc`);
     if (r.tuVi > 0) parts.push(`+${r.tuVi} Tu Vi`);
     for (const item of r.grantedItems || []) parts.push(`${item.name || item.itemCode} x${item.quantity || item.count || 1}`);
     const summary = parts.length ? parts.join(", ") : "Đã nhận thư";
@@ -354,7 +354,7 @@ const GameHub = {
       foot.className = "premium-item-foot";
       const price = document.createElement("span");
       price.className = "premium-price";
-      price.textContent = `💠 ${Number(item.giaMua || 0).toLocaleString()} Linh Thạch`;
+      price.textContent = `🥈 ${Number(item.giaMua || 0).toLocaleString()} Bạc`;
 
       const qty = document.createElement("input");
       qty.type = "number";
@@ -394,7 +394,7 @@ const GameHub = {
     UI.buildInv();
     UI.update();
     const cost = res.result?.price ?? Number(item.giaMua || 0) * quantity;
-    UI.log(`💠 Kỳ Trân Các: Thỉnh ${item.name || item.id} x${quantity} (-${cost} Linh Thạch)`, "loot");
+    UI.log(`🥈 Kỳ Trân Các: Thỉnh ${item.name || item.id} x${quantity} (-${cost} Bạc)`, "loot");
     UI.notify(`Đã mua ${item.name || item.id} x${quantity}!`, "success");
     this.renderPremiumShop();
   },
@@ -432,7 +432,7 @@ const GameHub = {
     const listEl = document.getElementById("ledger-list");
     const walletSummary = document.getElementById("ledger-wallet-summary");
     if (walletSummary && wallet) {
-      walletSummary.textContent = `Số dư hiện tại: ${Number(wallet.xu || 0).toLocaleString()} Xu · ${Number(wallet.linhThach || 0).toLocaleString()} Linh Thạch`;
+      walletSummary.textContent = `Số dư hiện tại: ${Number(wallet.xu || 0).toLocaleString()} Xu · ${Number(wallet.linhThach || 0).toLocaleString()} Bạc`;
     }
     if (!listEl) return;
     listEl.replaceChildren();
@@ -450,7 +450,7 @@ const GameHub = {
       reason.textContent = this._reasonLabels[entry.reason] || entry.reason;
       const amount = document.createElement("span");
       const sign = entry.amount >= 0 ? "+" : "";
-      const unit = entry.currencyType === "LINH_THACH" ? "Linh Thạch" : "Xu";
+      const unit = entry.currencyType === "LINH_THACH" ? "Bạc" : "Xu";
       amount.className = `ledger-amt ${entry.amount >= 0 ? "pos" : "neg"}`;
       amount.textContent = `${sign}${Number(entry.amount || 0).toLocaleString()} ${unit}`;
       const bal = document.createElement("small");

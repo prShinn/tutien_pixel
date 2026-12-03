@@ -2645,6 +2645,10 @@ body {
 }
 .quest-meta-block strong { color: #e2d6b7; font-size: 10px; }
 .quest-objective,
+.quest-requirement-section { display: flex; flex-direction: column; gap: 6px; }
+.quest-requirements { margin: 0; padding: 0; list-style: none; font-size: 11px; line-height: 1.6; }
+.quest-requirements .is-met { color: #8fd48a; }
+.quest-requirements .is-unmet { color: #e59a82; }
 .quest-reward-section { display: flex; flex-direction: column; gap: 9px; }
 .quest-section-heading { display: flex; justify-content: space-between; align-items: center; color: #e3ca83; }
 .quest-section-heading > span { color: #c9c0ad; font: 10px/1 "Courier New", monospace; }

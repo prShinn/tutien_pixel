@@ -866,7 +866,7 @@
         const tiers = Array.isArray(bal?.enhance?.tiers) ? bal.enhance.tiers : [];
         const enhanceRows = tiers.map((cfg) => {
           const gems = (cfg.gems || []).map((g) => `${esc(getItemName(g.itemCode))} ×${Number(g.quantity || 1)}`).join(", ");
-          const lt = Number(cfg.linhThach || 0) > 0 ? ` + ${cfg.linhThach} Linh Thạch` : "";
+          const lt = Number(cfg.linhThach || 0) > 0 ? ` + ${cfg.linhThach} Bạc` : "";
           return `<tr><td>+${esc(cfg.targetLevel)}</td><td>${Math.round(Number(cfg.rate || 0) * 100)}%</td><td>${gems || "—"}</td><td>${Number(cfg.xu || 0).toLocaleString("vi-VN")} Xu${esc(lt)}</td><td>${esc(cfg.failOutcome || "FAIL_DOWN")}</td></tr>`;
         }).join("");
         const qualityRows = Object.entries(bal?.breakthrough?.qualities || {}).map(([, q]) =>
@@ -964,6 +964,7 @@
     }
 
     // --- 5. Quest Studio ---
+    const questExtras = () => (typeof window === "undefined" ? null : window.QuestStudioExtras);
     const questState = {
       quests: [],
       editingId: null,
@@ -997,18 +998,27 @@
         opts.push(`<option value="${esc(q.id)}"${isSel ? " selected" : ""}>${esc(q.title || q.id)} · [${cat}]</option>`);
       });
       questRequiresSelect.innerHTML = opts.join("");
-      if (selectedId) questRequiresSelect.value = selectedId;
+      if (selectedId && [...questRequiresSelect.options].some((option) => option.value === selectedId)) {
+        questRequiresSelect.value = selectedId;
+      }
     }
 
     function updateQuestTargetUi() {
       if (!questEventTypeSelect || !questTargetCodeInput) return;
       const type = questEventTypeSelect.value;
       const curCode = questTargetCodeInput.value || "";
+      const realmObjective = type === "reach_realm";
+      if (questTargetIdLabel) questTargetIdLabel.hidden = realmObjective;
+      const turnInLabel = document.getElementById("quest-turn-in-label");
+      if (turnInLabel) turnInLabel.hidden = type !== "collect_item";
+      const countLabel = document.getElementById("quest-target-count-label");
+      if (countLabel) countLabel.textContent = realmObjective ? "Bậc cảnh giới (Chân Nguyên = 4)" : "Số lượng mục tiêu";
+      if (questForm.elements.target) Object.assign(questForm.elements.target, { min: realmObjective ? 1 : 0, max: realmObjective ? 13 : 1000000 });
       if (type === "monster_kill") {
         if (questTargetIdLabel?.firstChild) questTargetIdLabel.firstChild.textContent = "Quái vật mục tiêu ";
         if (questTargetMonsterSelect) {
           questTargetMonsterSelect.style.display = "";
-          questTargetMonsterSelect.innerHTML = buildMonsterOptions(curCode);
+          questTargetMonsterSelect.innerHTML = (curCode ? '<option value="">Mọi quái vật</option>' : "") + buildMonsterOptions(curCode);
           if (curCode) questTargetMonsterSelect.value = curCode;
         }
         if (questTargetItemSelect) questTargetItemSelect.style.display = "none";
@@ -1122,8 +1132,10 @@
         fields.objective.value = quest.objective || "";
         fields.eventType.value = quest.eventType || "monster_kill";
         fields.target.value = quest.target ?? 1;
-        fields.targetCode.value = quest.targetMonsterId || quest.targetItemId || quest.targetMapCode || quest.targetCode || "";
+        const targetKey = { monster_kill: "targetMonsterId", collect_item: "targetItemId", map_enter: "targetMapCode" }[quest.eventType || "monster_kill"];
+        fields.targetCode.value = (targetKey && quest[targetKey]) || quest.targetCode || "";
         fields.requiresQuestId.value = quest.requiresQuestId || "";
+        if (fields.turnInItems) fields.turnInItems.checked = Boolean(quest.turnInItems);
         fields.initialStatus.value = quest.initialStatus || "available";
         fields.summary.value = quest.summary || "";
         const rewards = Array.isArray(quest.rewards) && quest.rewards.length ? quest.rewards : [{ type: "xu", amount: 100, label: "100 Xu" }];
@@ -1142,6 +1154,7 @@
         refreshQuestRequiresOptions("");
       }
       updateQuestTargetUi();
+      questExtras()?.fill(quest);
       questStatus.textContent = questState.editingId ? "Đang chỉnh sửa" : "Tạo mới";
       renderQuestList();
     }
@@ -1154,13 +1167,16 @@
         if (catFilter && q.category !== catFilter) return false;
         return `${q.id} ${q.title} ${q.giver} ${q.location} ${q.eventType}`.toLocaleLowerCase().includes(query);
       });
-      let rowsHtml = rows.map((q) => {
+      let rowsHtml = (questExtras()?.sort(rows) || rows).map((q) => {
         const id = String(q.id);
         const selected = id === questState.editingId ? "selected" : "";
+        const parent = questState.quests.find((entry) => entry.id === q.requiresQuestId);
         const catBadge = q.category === "main" ? "Chính Tuyến" : q.category === "daily" ? "Hàng Ngày" : "Phụ Tuyến";
         return `<button class="editor-list-row ${selected}" type="button" data-quest-id="${esc(id)}">`
           + `<b>${esc(q.title || id)}</b>`
           + `<small>[${catBadge}] · Người giao: ${esc(q.giver || "—")} · Khu vực: ${esc(q.location || "—")}</small>`
+          + (q.requiresQuestId ? `<small>Cha: ${esc(parent?.title || q.requiresQuestId)}</small>` : "")
+          + (questExtras()?.describe(q) ? `<small>${esc(window.QuestStudioExtras.describe(q))}</small>` : "")
           + `</button>`;
       }).join("");
       if (!rowsHtml) {
@@ -1233,6 +1249,16 @@
       }
     }
 
+    questExtras()?.init({
+      createDynamicRow,
+      buildItemOptions,
+      openNew: () => resetQuestForm(null),
+      current: () => questState.quests.find((quest) => String(quest.id) === questState.editingId),
+      selectParent: (id) => {
+        refreshQuestRequiresOptions(id);
+        if (questRequiresInput) questRequiresInput.value = id;
+      },
+    });
     questEventTypeSelect?.addEventListener("change", updateQuestTargetUi);
     questTargetMonsterSelect?.addEventListener("change", () => {
       if (questTargetCodeInput) questTargetCodeInput.value = questTargetMonsterSelect.value;
@@ -1294,7 +1320,7 @@
         return item;
       }).filter((r) => r.type !== "item" || r.itemId);
 
-      const record = {
+      let record = {
         id,
         title: fields.title.value.trim(),
         category: fields.category.value,
@@ -1306,7 +1332,11 @@
         initialProgress: 0,
         initialStatus: fields.initialStatus.value,
         summary: fields.summary.value.trim(),
-        ...(fields.requiresQuestId.value.trim() ? { requiresQuestId: fields.requiresQuestId.value.trim() } : {}),
+        requiresQuestId: fields.requiresQuestId.value.trim() || null,
+        turnInItems: eventType === "collect_item" && Boolean(fields.turnInItems?.checked),
+        targetMonsterId: null,
+        targetItemId: null,
+        targetMapCode: eventType === "reach_realm" ? null : questState.quests.find((quest) => quest.id === questState.editingId)?.targetMapCode || null,
         rewards,
       };
       if (eventType === "monster_kill" && targetCode) {
@@ -1316,6 +1346,7 @@
       } else if (eventType === "map_enter" && targetCode) {
         record.targetMapCode = targetCode;
       }
+      record = questExtras()?.read(record) || record;
 
       questState.busy = true;
       questStatus.textContent = "Đang lưu…";

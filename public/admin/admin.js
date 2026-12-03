@@ -758,7 +758,7 @@ function openRecordDetailModal(collection, record, recordIndex) {
     addCard("Cảnh giới yêu cầu", `Cảnh giới STT ${record.requiredRealmStt ?? 1}`);
     addCard("Cấp vật phẩm (iLvl)", record.itemLevel ?? 10);
     addCard("Linh căn", record.linhCan || "Mọi hệ");
-    addCard("Tiền tệ", record.currency === "LINH_THACH" ? "Linh Thạch" : "Xu");
+    addCard("Tiền tệ", record.currency === "LINH_THACH" ? "Bạc" : "Xu");
     addCard("Giá mua", record.giaMua ? `${record.giaMua} ${record.currency || "Xu"}` : "Không bán trong Shop");
     addCard("Giá bán lại", `${record.giaBan ?? 0} Xu`);
     if (record.shopCategory) addCard("Tiệm NPC bán", record.shopCategory);

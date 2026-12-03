@@ -83,6 +83,7 @@ test("map_updated reloads the map silently and asks BE for the latest room snaps
     }),
     globals: {
       S: state,
+      Combat: { updatePkButton() {} },
       API: {
         BASE: "http://be.test",
         SOCKET_URL: "http://be.test",

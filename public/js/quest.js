@@ -375,6 +375,7 @@ const QuestUI = {
     const category = document.createElement("span");
     category.className = "quest-card-type";
     category.textContent = categoryLabels[quest.category] || "NHIỆM VỤ";
+    if (quest.chain) category.textContent += ` · ${quest.chain.name} · BƯỚC ${quest.chain.step}`;
     const title = document.createElement("h3");
     title.textContent = quest.title;
     const summary = document.createElement("p");
@@ -418,6 +419,8 @@ const QuestUI = {
         : "Hoàn thành nhiệm vụ trước để mở nhiệm vụ này.";
       objective.appendChild(lockedNote);
     }
+
+    const requirements = quest.requirements?.length ? this.makeRequirements(quest.requirements) : null;
 
     const rewardSection = document.createElement("section");
     rewardSection.className = "quest-reward-section";
@@ -465,7 +468,26 @@ const QuestUI = {
     const footer = document.createElement("div");
     footer.className = "quest-detail-footer";
     footer.appendChild(action);
-    host.replaceChildren(header, metadata, objective, rewardSection, footer);
+    host.replaceChildren(header, metadata, ...(requirements ? [requirements] : []), objective, rewardSection, footer);
+  },
+
+  // Nút nhận vẫn bấm được: máy chủ kiểm lại điều kiện, tránh khóa nhầm khi số liệu trên màn đã cũ.
+  makeRequirements(requirements) {
+    const section = document.createElement("section");
+    section.className = "quest-requirement-section";
+    const heading = document.createElement("div");
+    heading.className = "quest-section-heading";
+    heading.textContent = "YÊU CẦU NHẬN (PHÍ BỊ TRỪ KHI NHẬN)";
+    const list = document.createElement("ul");
+    list.className = "quest-requirements";
+    requirements.forEach((requirement) => {
+      const row = document.createElement("li");
+      row.className = requirement.met ? "is-met" : "is-unmet";
+      row.textContent = `${requirement.met ? "✓" : "✗"} ${requirement.label}`;
+      list.appendChild(row);
+    });
+    section.append(heading, list);
+    return section;
   },
 
   makeMeta(label, value) {

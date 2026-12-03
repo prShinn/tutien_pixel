@@ -149,8 +149,13 @@ async function gameplayHarness(tiles, player, { basicAttackRange = 24, tileSize 
     Chest: { open(npc) { opened.push({ type: "chest", id: npc.id }); } },
     DialogUI: { open(npc) { opened.push({ type: "dialog", id: npc.id }); } },
     Monster: { update() {} },
+    Inventory: { tickAutoHeal() {} },
     Combat: {
       attack(target) { attacks.push(target?.id); },
+      attackTarget(target) { attacks.push(target?.id); },
+      validateTarget() { if (state.target?.dead) state.target = null; },
+      isPlayerTarget() { return false; },
+      pickWeakest(list) { return list[0] || null; },
       // update()/Input.onClick gọi hai hàm này mỗi frame; giữ đúng hợp đồng của combat.js khi không cầm vũ khí tầm xa.
       basicRange() { return basicAttackRange; },
       canReachWithBasic(actor, target, range = basicAttackRange) {
@@ -188,6 +193,11 @@ function netHarness(drops = []) {
   });
   context.__Net._isOnline = true;
   return { net: context.__Net, sent };
+}
+
+// Lùi mốc nhìn thấy đồ để qua khoảng chờ 1,2 giây mà test không phải ngủ.
+function ageDrops(net, ms = 1200) {
+  for (const [id, seenAt] of net._lootSeenAt) net._lootSeenAt.set(id, seenAt - ms);
 }
 
 function localMockLootHarness() {
@@ -386,6 +396,9 @@ test("online auto-pickup sends one authoritative command for the nearest eligibl
     { id: "far", x: 80, y: 10 },
   ]);
   await net.tickAutoLoot(320);
+  assert.equal(sent.length, 0, "đồ vừa rơi chưa được nhặt ngay");
+  ageDrops(net);
+  await net.tickAutoLoot(320);
   await net.tickAutoLoot(320);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].type, "loot.pickup");
@@ -406,6 +419,9 @@ test("mock combat spawns catalog drops and auto-pickup grants item and currency 
 
   assert.equal(game.state.groundItems.length, 2);
   assert.ok(game.events.some((event) => event.type === "monster_kill"));
+  await game.net.tickAutoLoot(320);
+  assert.equal(game.state.groundItems.length, 2, "đồ vừa rơi chưa được nhặt ngay");
+  ageDrops(game.net);
   await game.net.tickAutoLoot(320);
   assert.equal(game.state.groundItems.length, 1);
   await game.net.tickAutoLoot(320);

@@ -24,6 +24,15 @@ function createHarness(storage = new Map(), { API, fetch, VisualEffects, CFG } =
     restore() {},
     translate() {},
     scale() {},
+    rotate() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    fill() {},
+    stroke() {},
+    createRadialGradient() { return { addColorStop() {} }; },
     fillRect(x, y, width, height) {
       draws.push([x, y, width, height, this.fillStyle, this.globalAlpha]);
     },
@@ -109,6 +118,7 @@ function createAdminHarness({ authorized = true, failMutations = false } = {}) {
   }
   const skill = { ...fireSkill };
   const document = {
+    addEventListener() {},
     getElementById: element,
     querySelectorAll(selector) { return selector === ".nav-item" || selector === ".nav-item[data-view]" ? [nav] : []; },
     querySelector(selector) { return selector === ".nav-item.active" && navClasses.has("active") ? nav : null; },

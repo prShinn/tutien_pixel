@@ -109,3 +109,4 @@
 .badge-suspended{background:rgba(168,71,66,.25);color:#f8867d;border:1px solid rgba(168,71,66,.5)}
 .badge-role{background:rgba(75,137,184,.25);color:#79beef;border:1px solid rgba(75,137,184,.5)}
 @media(max-width:900px){.split-editor-layout{grid-template-columns:1fr}.dynamic-row{grid-template-columns:1fr 1fr auto}}
+#quest-cost-list .dynamic-row{grid-template-columns:3fr 1fr auto}

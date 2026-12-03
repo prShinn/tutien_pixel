@@ -629,7 +629,7 @@ const UI = {
       if (type === "BREAKTHROUGH_PILL") {
         const ratePct = item.breakthroughRate != null ? Math.round(Number(item.breakthroughRate) * 100) : null;
         if (ratePct != null) add("Tỷ lệ phá cảnh", `${ratePct}%`, "quality");
-        notes.push("Tiêu hao khi phá đại cảnh giới. Nếu thất bại sẽ lùi 1 tiểu tầng và mất đan + Xu/Linh Thạch.");
+        notes.push("Tiêu hao khi phá đại cảnh giới. Nếu thất bại sẽ lùi 1 tiểu tầng và mất đan + Xu/Bạc.");
       }
       if (type === "ENHANCE_GEM") notes.push("Dùng tại Lò Rèn để cường hóa trang bị (+0 → +15).");
       if (type === "PROTECT_CHARM") notes.push("Dùng kèm khi cường hóa để giữ nguyên cấp nếu thất bại từ +4 trở lên.");
@@ -711,7 +711,7 @@ const UI = {
     const price = document.createElement("p");
     price.className = "item-detail-price";
     price.textContent = item.currency === "LINH_THACH"
-      ? `Kỳ Trân Các · ${Number(item.giaMua || 0).toLocaleString("vi-VN")} Linh Thạch (không bán lại)`
+      ? `Kỳ Trân Các · ${Number(item.giaMua || 0).toLocaleString("vi-VN")} Bạc (không bán lại)`
       : `Giá bán ${Number(item.giaBan || 0).toLocaleString("vi-VN")} xu`;
     content.appendChild(price);
     return content;

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Thiên Địa Đồ · Admin</title>
-    <link rel="stylesheet" href="/admin/admin.css?v=10" />
+    <link rel="stylesheet" href="/admin/admin.css?v=11" />
     <link rel="stylesheet" href="/admin/admin-auth.css?v=3" />
     <link rel="stylesheet" href="/admin/item-studio.css?v=7" />
   </head>
@@ -119,9 +119,9 @@
                 <label>Cảnh giới yêu cầu<input name="requiredRealmStt" type="number" min="1" max="12" value="1" required /></label>
                 <label>Cấp vật phẩm (iLvl)<input name="itemLevel" type="number" min="1" max="999" value="10" required /></label>
                 <label>Thuộc tính Ngũ Hành<select name="linhCan"><option value="">Chung (Mọi hệ)</option><option value="KIM">Kim</option><option value="MOC">Mộc</option><option value="THUY">Thủy</option><option value="HOA">Hỏa</option><option value="THO">Thổ</option><option value="QUANG">Quang</option><option value="AM">Ám</option><option value="PHONG">Phong</option><option value="LOI">Lôi</option></select></label>
-                <label>Tiền tệ Shop<select name="currency"><option value="XU" selected>Xu</option><option value="LINH_THACH">Linh Thạch (Kỳ Trân Các)</option></select></label>
+                <label>Tiền tệ Shop<select name="currency"><option value="XU" selected>Xu</option><option value="LINH_THACH">Bạc (Kỳ Trân Các)</option></select></label>
                 <label>Tiệm NPC bán đồ<select name="shopCategory"><option value="" selected>Tự động theo loại vật phẩm</option><option value="EQUIPMENT">Tiệm Trang Bị (Thợ Rèn)</option><option value="ALCHEMY">Tiệm Đan Dược (Dược Sư)</option><option value="ALL">Tất cả tiệm NPC (Thương Nhân)</option></select></label>
-                <label>Phân loại Cửa hàng<select name="shopTab"><option value="" selected>Cửa hàng thường (Xu)</option><option value="PREMIUM">Kỳ Trân Các (Linh Thạch)</option></select></label>
+                <label>Phân loại Cửa hàng<select name="shopTab"><option value="" selected>Cửa hàng thường (Xu)</option><option value="PREMIUM">Kỳ Trân Các (Bạc)</option></select></label>
                 <label>Giá mua<input name="giaMua" type="number" min="0" max="100000000" value="0" required /></label>
                 <label>Giá bán<input name="giaBan" type="number" min="0" max="100000000" value="0" required /></label>
               </div>
@@ -298,7 +298,7 @@
                 <label>Xác suất đột biến (0..0.5)<input name="mutationChance" type="number" min="0" max="0.5" step="0.01" value="0.05" required /></label>
                 <label>Cảnh giới yêu cầu<input name="requiredRealmStt" type="number" min="1" max="12" value="1" required /></label>
                 <label>Chi phí Xu<input name="costXu" type="number" min="0" max="100000000" value="100" required /></label>
-                <label>Chi phí Linh Thạch<input name="costLinhThach" type="number" min="0" max="100000000" value="0" required /></label>
+                <label>Chi phí Bạc<input name="costLinhThach" type="number" min="0" max="100000000" value="0" required /></label>
               </div>
               <fieldset class="dynamic-rows-box">
                 <legend>Nguyên liệu tiêu hao (1–10 loại)</legend>
@@ -360,22 +360,44 @@
                 <label>Người giao nhiệm vụ<input name="giver" required maxlength="80" value="Lão Tu Sĩ" /></label>
                 <label>Khu vực<input name="location" required maxlength="100" value="Thanh Vân Trấn" /></label>
                 <label>Mục tiêu ngắn gọn<input name="objective" required maxlength="160" placeholder="Đánh bại 5 Mộc Nhân" /></label>
-                <label>Loại sự kiện<select name="eventType"><option value="monster_kill">Diệt yêu thú (monster_kill)</option><option value="collect_item">Thu thập vật phẩm (collect_item)</option><option value="map_enter">Khám phá bản đồ (map_enter)</option></select></label>
-                <label>Số lượng mục tiêu<input name="target" type="number" min="0" max="1000000" value="5" required /></label>
+                <label>Loại sự kiện<select name="eventType"><option value="monster_kill">Diệt yêu thú (monster_kill)</option><option value="collect_item">Thu thập vật phẩm (collect_item)</option><option value="map_enter">Khám phá bản đồ (map_enter)</option><option value="reach_realm">Đạt cảnh giới</option></select></label>
+                <label><span id="quest-target-count-label">Số lượng mục tiêu</span><input name="target" type="number" min="0" max="1000000" value="5" required /></label>
                 <label id="quest-target-id-label">Đối tượng mục tiêu
                   <select id="quest-target-monster-select" class="quest-target-select"></select>
                   <select id="quest-target-item-select" class="quest-target-select" style="display:none;"></select>
                   <input name="targetCode" id="quest-target-code-input" class="quest-target-input" maxlength="80" placeholder="Mã hoặc tên mục tiêu" style="display:none;" />
                 </label>
-                <label id="quest-requires-id-label">Nhiệm vụ tiên quyết
+                <label id="quest-requires-id-label">Nhiệm vụ cha (hoàn thành để mở khóa)
                   <select id="quest-requires-select">
                     <option value="">-- Không yêu cầu nhiệm vụ tiên quyết --</option>
                   </select>
-                  <input name="requiresQuestId" id="quest-requires-input" hidden placeholder="Để trống nếu không yêu cầu" />
+                  <input name="requiresQuestId" id="quest-requires-input" pattern="[a-z0-9_-]+" maxlength="64" placeholder="Hoặc nhập ID nhiệm vụ cha" />
                 </label>
+                <label id="quest-target-map-label">Giới hạn bản đồ<select id="quest-target-map"><option value="">Mọi bản đồ</option></select></label>
+                <label id="quest-turn-in-label" hidden><input type="checkbox" name="turnInItems" /> Giao vật phẩm khi nhận thưởng</label>
                 <label>Trạng thái ban đầu<select name="initialStatus"><option value="available">Có thể nhận (available)</option><option value="active">Tự động nhận (active)</option></select></label>
               </div>
               <label>Cốt truyện &amp; Mô tả chi tiết<textarea name="summary" required maxlength="300" rows="3">Tu hành gian nan, bước đầu tiên cần rèn luyện thể phách vững vàng.</textarea></label>
+              <fieldset class="dynamic-rows-box">
+                <legend>Chuỗi nhiệm vụ (bỏ trống nếu là nhiệm vụ lẻ)</legend>
+                <div class="item-studio-fields">
+                  <label>Mã chuỗi<input id="quest-chain-id" maxlength="64" pattern="[a-z0-9_-]+" placeholder="chuoi-nhap-mon" /></label>
+                  <label>Tên chuỗi<input id="quest-chain-name" maxlength="80" placeholder="Nhập môn tu tiên" /></label>
+                  <label>Bước số<input id="quest-chain-step" type="number" min="1" max="999" /></label>
+                </div>
+                <button id="quest-next-step" class="vfx-button subtle" type="button" hidden>+ Tạo bước tiếp theo</button>
+              </fieldset>
+              <fieldset class="dynamic-rows-box">
+                <legend>Yêu cầu nhận nhiệm vụ (phí bị trừ khi nhận)</legend>
+                <div class="item-studio-fields">
+                  <label>Cảnh giới tối thiểu<select id="quest-req-realm"><option value="">Không yêu cầu</option></select></label>
+                  <label>Lực chiến (OVR) tối thiểu<input id="quest-req-power" type="number" min="0" max="1000000000" /></label>
+                  <label>Phí Xu<input id="quest-req-xu" type="number" min="0" max="1000000000" /></label>
+                </div>
+                <div id="quest-cost-list"></div>
+                <button id="quest-add-cost" class="vfx-button subtle" type="button">+ Thêm phí vật phẩm (linh thạch…)</button>
+              </fieldset>
+              <label><input id="quest-hidden" type="checkbox" /> Ẩn nhiệm vụ khỏi người chơi (dùng thay cho xóa)</label>
               <fieldset class="dynamic-rows-box">
                 <legend>Phần thưởng nhiệm vụ (Tối đa 8 món)</legend>
                 <div id="quest-rewards-list"></div>
@@ -453,7 +475,7 @@
               </button>
               <span class="eyebrow">GM REWARD DISPATCH</span>
               <h2>Gửi thư &amp; Quà GM</h2>
-              <p>Phát Xu, Linh Thạch, Tu Vi và tối đa 5 vật phẩm qua hộp thư có đính kèm chống trùng request.</p>
+              <p>Phát Xu, Bạc, Tu Vi và tối đa 5 vật phẩm qua hộp thư có đính kèm chống trùng request.</p>
             </div>
           </div>
           <form id="admin-mail-form" class="panel editor-form-panel">
@@ -481,7 +503,7 @@
             </div>
             <div class="form-grid-3">
               <label>Xu đính kèm<input name="xu" type="number" min="0" max="1000000" value="0" /></label>
-              <label>Linh Thạch đính kèm<input name="linhThach" type="number" min="0" max="100000" value="0" /></label>
+              <label>Bạc đính kèm<input name="linhThach" type="number" min="0" max="100000" value="0" /></label>
               <label>Tu Vi đính kèm<input name="tuVi" type="number" min="0" max="1000000" value="0" /></label>
             </div>
             <label class="form-full-label">Nội dung thư<textarea name="body" required maxlength="1000" rows="3">Chúc đạo hữu tu hành tinh tấn!</textarea></label>
@@ -577,7 +599,8 @@
     <script src="/admin/content-manager.js?v=10"></script>
     <script src="/admin/item-studio.js?v=12"></script>
     <script src="/admin/monster-studio.js?v=11"></script>
-    <script src="/admin/admin-editors.js?v=10"></script>
+    <script src="/admin/quest-extras.js?v=1"></script>
+    <script src="/admin/admin-editors.js?v=12"></script>
     <script src="/admin/admin.js?v=30"></script>
   </body>
 </html>
