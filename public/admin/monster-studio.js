@@ -30,7 +30,7 @@ function mountMonsterStudio(options, maybeSaveMonster) {
     save.textContent = editingId ? "Lưu thay đổi quái vật" : "Lưu vào ngân hàng quái";
     if (modeBanner) modeBanner.hidden = !editingId;
     if (modeLabel && editingId) {
-      modeLabel.textContent = `Đang chỉnh sửa: ${editingRecord?.name || editingId} (${editingId})`;
+      modeLabel.textContent = `Đang chỉnh sửa: ${editingRecord?.name || editingId}`;
     }
   };
 
@@ -55,12 +55,12 @@ function mountMonsterStudio(options, maybeSaveMonster) {
       const response = await AdminAuth.fetch(API.BASE + API.PATHS.admin.content("lootTables"));
       const data = await response.json();
       if (!response.ok || !Array.isArray(data.data)) return;
+      if (globalThis.AdminNames) await globalThis.AdminNames.load();
       const chosen = lootSelect.value;
       lootSelect.replaceChildren(new Option("Không rớt đồ", ""), ...data.data.map(
         (table) => {
-          const entryNames = (table.entries || []).map((e) => e.itemId);
-          const preview = entryNames.slice(0, 3).join(", ") + (entryNames.length > 3 ? "…" : "");
-          return new Option(`${table.id} (${(table.entries || []).length} món${preview ? `: ${preview}` : ""})`, table.id);
+          const title = globalThis.AdminNames?.lootTableName(table) || table.name || table.id;
+          return new Option(`${title} (${(table.entries || []).length} món)`, table.id);
         },
       ));
       lootSelect.value = chosen;

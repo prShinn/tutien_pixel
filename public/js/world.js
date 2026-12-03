@@ -233,7 +233,7 @@ const World = {
     return true;
   },
 
-  findPath(startX, startY, targetX, targetY) {
+  findPath(startX, startY, targetX, targetY, expandLimit = 50000) {
     const width = Number(S.mapW || 0);
     const height = Number(S.mapH || 0);
     const sx = Math.floor(Number(startX));
@@ -298,7 +298,7 @@ const World = {
     push({ index: startIndex, g: 0, f: heuristic(sx, sy) });
     let expanded = 0;
     let reached = false;
-    const maxExpanded = Math.min(total, 50000);
+    const maxExpanded = Math.min(total, expandLimit);
 
     while (heap.length && expanded < maxExpanded) {
       const current = pop();
@@ -373,9 +373,9 @@ const World = {
     return { waypoints, destination, reachedTarget: exactTargetWalkable };
   },
 
-  planPlayerMove(player, targetX, targetY) {
+  planPlayerMove(player, targetX, targetY, expandLimit) {
     if (!player) return false;
-    const route = World.findPath(player.x, player.y, targetX, targetY);
+    const route = World.findPath(player.x, player.y, targetX, targetY, expandLimit);
     if (!route) {
       World.cancelPlayerMove(player);
       return false;
@@ -413,8 +413,101 @@ const World = {
     return planned;
   },
 
+  // Mọi thao tác tay (bấm đất, phím di chuyển, Esc, chết…) đều đi qua đây nên cũng hủy tự tìm đường.
   clearPendingNpcInteraction() {
     World.pendingNpcId = null;
+    World.journey = null;
+  },
+
+  // Tự tìm đường tới { mapCode, x, y, label } hoặc NPC { mapCode, npcId, label }; khác bản đồ thì lần lượt qua cổng.
+  travelTo(destination) {
+    const player = S.player;
+    if (!player || !destination?.mapCode) return false;
+    World.clearPendingNpcInteraction();
+    if (S.autoFight && typeof toggleAuto === "function") toggleAuto(); // tự đánh sẽ kéo nhân vật đi chỗ khác
+    S.target = null;
+    S.pursuit = null;
+    player.combatMove = false;
+    player._spaceApproachTargetId = null;
+    World.cancelPlayerMove(player);
+    World.journey = { ...destination, leg: null, busy: false, stalls: 0, portalTries: 0, requests: 0, plannedAt: 0, fromX: null, fromY: null };
+    World.processJourney(Date.now());
+    return true;
+  },
+
+  endJourney(message, tone = "warning") {
+    World.journey = null;
+    if (S.player) World.cancelPlayerMove(S.player);
+    if (message) UI.notify(message, tone);
+  },
+
+  // Gọi mỗi frame nhưng chỉ tìm đường lại khi nhân vật đã đứng yên.
+  processJourney(now = Date.now()) {
+    const journey = World.journey;
+    const player = S.player;
+    if (!journey || !player) return;
+    if (S.target || S.autoFight || Number(player.hp) <= 0) { World.journey = null; return; }
+    if (journey.busy || player.isTeleporting) return;
+    const moving = Boolean(player.movePath?.length || player.targetMovePos);
+    if (S.mapCode !== journey.mapCode) {
+      const leg = journey.leg;
+      if (!leg || leg.fromCode !== S.mapCode) {
+        if (now >= journey.plannedAt) void World.requestLeg(journey);
+        return;
+      }
+      if (Math.hypot(player.x - leg.x, player.y - leg.y) < 12 && player.portalLocked) {
+        // Đích đang là chính cổng này nên bỏ khóa chống bật ngược; thử quá vài lần thì dừng.
+        if (++journey.portalTries > 3) return World.endJourney("Không qua được cổng, hãy thử lại.");
+        player.portalLocked = false;
+        player._portalLockOrigin = null;
+      }
+      if (!moving) World.walkJourney(journey, leg.x, leg.y, now);
+      return;
+    }
+    if (journey.leg) Object.assign(journey, { leg: null, stalls: 0, fromX: null, fromY: null, plannedAt: 0 });
+    if (journey.npcId) {
+      const npc = (S.npcs || []).find((entry) => entry.id === journey.npcId);
+      if (!npc) return World.endJourney(`Không còn thấy ${journey.label || "nhân vật"} trên bản đồ.`);
+      World.journey = null;
+      if (!World.approachNpc(npc)) UI.notify("Không tìm được đường đến nhân vật này.", "warning");
+      return;
+    }
+    const point = Number.isFinite(journey.x) && Number.isFinite(journey.y);
+    const gap = point ? Math.hypot(player.x - journey.x, player.y - journey.y) : 0;
+    // Tâm bãi có thể nằm trên vật cản: đã đứng yên đủ gần cũng tính là tới.
+    if (gap <= 20 || (!moving && journey.fromX !== null && gap <= 48)) return World.endJourney(`Đã tới ${journey.label || journey.mapName}.`, "success");
+    if (!moving) World.walkJourney(journey, journey.x, journey.y, now);
+  },
+
+  walkJourney(journey, x, y, now) {
+    const player = S.player;
+    if (journey.fromX !== null) {
+      if (now - journey.plannedAt < 700) return;
+      journey.stalls = Math.hypot(player.x - journey.fromX, player.y - journey.fromY) < 4 ? journey.stalls + 1 : 0;
+      if (journey.stalls >= 3) return World.endJourney("Đường đi bị chặn, hãy tự di chuyển một đoạn rồi thử lại.");
+    }
+    journey.fromX = player.x;
+    journey.fromY = player.y;
+    journey.plannedAt = now;
+    // Chặng tự tìm đường có thể dài cả bản đồ nên cho tìm hết lưới (chỉ chạy khi bấm hoặc đứng lại).
+    if (!World.planPlayerMove(player, x, y, S.mapW * S.mapH)) World.endJourney("Không tìm được đường tới đích.");
+  },
+
+  async requestLeg(journey) {
+    journey.busy = true;
+    const response = await Net.command("world.route", { mapCode: journey.mapCode });
+    if (World.journey !== journey) return;
+    journey.busy = false;
+    journey.plannedAt = Date.now() + 800;
+    if (!response?.ok) return World.endJourney(response?.error?.message || "Không hỏi được đường đi.");
+    const result = response.result || {};
+    // Máy chủ chưa kịp ghi nhận bản đồ mới thì hỏi lại sau.
+    if (!result.next || result.fromCode !== S.mapCode) {
+      if (++journey.requests > 10) World.endJourney("Chưa chỉ được đường, hãy thử lại.");
+      return;
+    }
+    Object.assign(journey, { leg: { ...result.next, fromCode: result.fromCode }, requests: 0, stalls: 0, portalTries: 0, fromX: null, fromY: null, plannedAt: 0 });
+    UI.notify(`Đi qua cổng sang ${result.next.toMapName || result.next.toMap}.`, "info");
   },
 
   openNpc(npc) {

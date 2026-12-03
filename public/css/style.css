@@ -2728,6 +2728,8 @@ body {
 .quest-tracker-state--available { color: #f1cf73; }
 .quest-tracker-objective { color: #c3bcac; font-size: 9px; }
 .quest-tracker-location { color: #afd39e; font: 8px/1.35 "Courier New", monospace; }
+.quest-tracker-go { align-self: flex-start; min-height: 24px; padding: 3px 8px; border: 1px solid #6f9a5c; border-radius: 3px; background: #22351f; color: #dff0d3; font: bold 8px/1.2 "Courier New", monospace; cursor: pointer; pointer-events: auto; }
+.quest-tracker-go[hidden] { display: none; }
 .quest-tracker-guide { color: #c3bcac; font-size: 8px; line-height: 1.4; overflow-wrap: anywhere; }
 .quest-tracker-progress { height: 8px; border: 1px solid #09080e; background: #111017; }
 .quest-tracker-progress span { display: block; height: 100%; background: #9b8048; }

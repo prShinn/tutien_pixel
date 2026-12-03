@@ -196,6 +196,7 @@ function update(dt) {
 
       MovementFeedback.apply(p, CFG.TS);
       World.processPendingNpcInteraction?.();
+      World.processJourney?.();
       Net.tickAutoLoot(dt);
       Inventory.tickAutoHeal(dt);
 

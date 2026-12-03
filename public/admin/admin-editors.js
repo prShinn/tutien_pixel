@@ -16,6 +16,12 @@
     return row;
   }
 
+  // admin-names.js nạp trước file này; thiếu thì giữ nguyên mã.
+  const label = (group, value) => globalThis.AdminNames?.label(group, value) ?? String(value ?? "");
+  const nameOf = (kind, code) => globalThis.AdminNames?.name(kind, code) ?? String(code ?? "");
+  const lootName = (table) => globalThis.AdminNames?.lootTableName(table) || String(table?.id || table || "");
+  const loadNames = async (options) => { if (globalThis.AdminNames) await globalThis.AdminNames.load(options); };
+
   function mount({ api, getJson, adminHeaders, contentManager, escapeHtml }) {
     const esc = escapeHtml || ((value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -35,7 +41,7 @@
             listEl.innerHTML = items.map((item) => {
               const code = esc(item.id || item.maDo || "");
               const label = esc(item.tenDo || item.name || code);
-              return `<option value="${code}">${label} (${code})</option>`;
+              return `<option value="${code}">${label}</option>`;
             }).join("");
           }
         }
@@ -63,7 +69,7 @@
             listEl.innerHTML = monsters.map((m) => {
               const code = esc(m.code || m.id || "");
               const label = esc(m.name || code);
-              return `<option value="${code}">${label} (${code})</option>`;
+              return `<option value="${code}">${label}</option>`;
             }).join("");
           }
         }
@@ -86,7 +92,7 @@
         const type = item.loai || item.type || "Vật phẩm";
         const isSel = code === selected;
         if (isSel) hasSelected = true;
-        return `<option value="${esc(code)}"${isSel ? " selected" : ""}>${esc(name)} · [${esc(type)}]</option>`;
+        return `<option value="${esc(code)}"${isSel ? " selected" : ""}>${esc(name)} · [${esc(label("itemType", type))}]</option>`;
       });
       if (selected && !hasSelected) {
         opts.unshift(`<option value="${esc(selected)}" selected>${esc(selected)} (Hiện tại)</option>`);
@@ -111,7 +117,7 @@
         const lv = m.level ? `Lv.${m.level}` : "";
         const isSel = code === selected;
         if (isSel) hasSelected = true;
-        return `<option value="${esc(code)}"${isSel ? " selected" : ""}>${esc(name)}${lv ? ` · ${esc(lv)}` : ""} [${esc(code)}]</option>`;
+        return `<option value="${esc(code)}"${isSel ? " selected" : ""}>${esc(name)}${lv ? ` · ${esc(lv)}` : ""}</option>`;
       });
       if (selected && !hasSelected) {
         opts.unshift(`<option value="${esc(selected)}" selected>${esc(selected)} (Hiện tại)</option>`);
@@ -136,7 +142,7 @@
       listEl.innerHTML = quests.map((q) => {
         const id = esc(q.id || "");
         const label = esc(q.title || id);
-        return `<option value="${id}">${label} (${id})</option>`;
+        return `<option value="${id}">${label}</option>`;
       }).join("");
     }
 
@@ -193,7 +199,8 @@
         fields.outputQuantity.value = recipe.outputQuantity ?? 1;
         fields.craftSuccessRate.value = recipe.craftSuccessRate ?? 0.65;
         fields.mutationChance.value = recipe.mutationChance ?? 0.05;
-        fields.requiredRealmStt.value = recipe.requiredRealmStt ?? 1;
+        if (globalThis.AdminNames?.setRealm) globalThis.AdminNames.setRealm(fields.requiredRealmStt, recipe.requiredRealmStt ?? 1);
+        else fields.requiredRealmStt.value = recipe.requiredRealmStt ?? 1;
         fields.costXu.value = recipe.costXu ?? 0;
         fields.costLinhThach.value = recipe.costLinhThach ?? 0;
         const ings = Array.isArray(recipe.ingredients) && recipe.ingredients.length
@@ -220,7 +227,7 @@
         const outName = getItemName(r.outputItemCode);
         return `<button class="editor-list-row ${selected}" type="button" data-alchemy-code="${esc(code)}">`
           + `<b>${esc(r.name || code)}</b>`
-          + `<small>Tạo ra: ${esc(outName)} · [${esc(r.category || "BASIC")}] · ${(Number(r.craftSuccessRate || 0) * 100).toFixed(0)}%</small>`
+          + `<small>Tạo ra: ${esc(outName)} · [${esc(label("alchemyCategory", r.category || "BASIC"))}] · ${(Number(r.craftSuccessRate || 0) * 100).toFixed(0)}%</small>`
           + `</button>`;
       }).join("");
       if (!rowsHtml) {
@@ -357,9 +364,9 @@
         });
         alchemyState.editingCode = code;
         await openAlchemy();
-        alchemyStatus.textContent = `Đã lưu ${code} vào MySQL`;
+        alchemyStatus.textContent = `Đã lưu ${record.name || code} vào MySQL`;
         if (typeof window !== "undefined" && typeof window.showToast === "function") {
-          window.showToast(`Đã lưu công thức luyện đan ${code} vào MySQL!`, "success");
+          window.showToast(`Đã lưu công thức luyện đan “${record.name || code}” vào MySQL!`, "success");
         }
       } catch (error) {
         alchemyStatus.textContent = error.message || "Lỗi khi lưu công thức";
@@ -427,12 +434,13 @@
       lootForm.reset();
       lootEntriesBox.replaceChildren();
       document.getElementById("loot-form-title").textContent = lootState.editingId
-        ? `Bảng rớt: ${lootState.editingId}`
+        ? `Bảng rớt: ${lootName(table)}`
         : "Tạo bảng rớt mới";
       lootDeleteBtn.hidden = !lootState.editingId;
       lootForm.elements.id.readOnly = Boolean(lootState.editingId);
       if (table) {
         lootForm.elements.id.value = table.id || "";
+        if (lootForm.elements.name) lootForm.elements.name.value = table.name || "";
         (table.entries || []).forEach((e) => addLootEntryRow(e.itemId, e.chance, e.min, e.max));
       } else {
         addLootEntryRow("STONE_LINH_NHO", 0.4, 1, 1);
@@ -444,13 +452,13 @@
     function renderLootList() {
       if (!lootList) return;
       const query = (document.getElementById("loot-search")?.value || "").trim().toLocaleLowerCase();
-      const rows = lootState.tables.filter((t) => String(t.id || "").toLocaleLowerCase().includes(query));
+      const rows = lootState.tables.filter((t) => `${t.id} ${lootName(t)}`.toLocaleLowerCase().includes(query));
       let rowsHtml = rows.map((t) => {
         const selected = t.id === lootState.editingId ? "selected" : "";
         const entryNames = (t.entries || []).map((e) => getItemName(e.itemId));
         const previewText = entryNames.slice(0, 3).join(", ") + (entryNames.length > 3 ? "…" : "");
         return `<button class="editor-list-row ${selected}" type="button" data-loot-id="${esc(t.id)}">`
-          + `<b>${esc(t.id)}</b>`
+          + `<b>${esc(lootName(t))}</b>`
           + `<small>${esc(previewText || "Chưa có vật phẩm")} (${(t.entries || []).length} món)</small>`
           + `</button>`;
       }).join("");
@@ -487,7 +495,7 @@
         lootState.loadingMore = false;
         lootList.innerHTML = '<div class="loading">Đang tải bảng rớt…</div>';
       }
-      await ensureItemCatalog();
+      await Promise.all([ensureItemCatalog(), loadNames()]);
       const search = (document.getElementById("loot-search")?.value || "").trim();
       try {
         const res = await contentManager.list("lootTables", {
@@ -563,13 +571,14 @@
         await contentManager.save("lootTables", {
           id,
           existingId: lootState.editingId,
-          json: JSON.stringify({ id, entries }),
+          json: JSON.stringify({ id, name: lootForm.elements.name?.value.trim() || "", entries }),
         });
         lootState.editingId = id;
         await openLootTables();
-        lootStatus.textContent = `Đã lưu ${id} vào MySQL`;
+        const savedName = lootName({ id, name: lootForm.elements.name?.value.trim(), entries });
+        lootStatus.textContent = `Đã lưu ${savedName} vào MySQL`;
         if (typeof window !== "undefined" && typeof window.showToast === "function") {
-          window.showToast(`Đã lưu bảng rớt đồ ${id} vào MySQL!`, "success");
+          window.showToast(`Đã lưu bảng rớt đồ “${savedName}” vào MySQL!`, "success");
         }
       } catch (error) {
         lootStatus.textContent = error.message || "Lỗi khi lưu bảng rớt";
@@ -582,7 +591,7 @@
     });
     lootDeleteBtn?.addEventListener("click", async () => {
       if (lootState.busy || !lootState.editingId) return;
-      if (!window.confirm(`Xóa bảng rớt “${lootState.editingId}”?`)) return;
+      if (!window.confirm(`Xóa bảng rớt “${lootName(lootState.tables.find((t) => t.id === lootState.editingId) || lootState.editingId)}”?`)) return;
       lootState.busy = true;
       try {
         await contentManager.remove("lootTables", lootState.editingId);
@@ -671,7 +680,7 @@
           + cachedAccounts.map((acc) => {
             const pid = esc(acc.playerId);
             const pName = esc(acc.playerName || "Tu Sĩ");
-            const realm = esc(acc.realmCode || "Luyện Thể");
+            const realm = esc(nameOf("realm", acc.realmCode) || "Luyện Thể");
             const stage = acc.realmStage ? ` ${acc.realmStage}` : "";
             const uName = esc(acc.username || "Chưa rõ");
             const isSel = pid === curVal ? " selected" : "";
@@ -727,7 +736,7 @@
         if (mailRecipientCard) mailRecipientCard.hidden = false;
         if (mailRecipientName) mailRecipientName.textContent = `Tu Sĩ: ${acc.playerName || "Chưa đặt tên"}`;
         if (mailRecipientMeta) {
-          const realm = acc.realmCode || "Luyện Thể";
+          const realm = nameOf("realm", acc.realmCode) || "Luyện Thể";
           const stage = acc.realmStage ? ` ${acc.realmStage}` : "";
           mailRecipientMeta.textContent = `Tài khoản: ${acc.username} · Cảnh giới: ${realm}${stage}`;
         }
@@ -749,6 +758,7 @@
     });
 
     async function openMailSender() {
+      await loadNames();
       await Promise.all([ensureItemCatalog(), loadMailPlayers()]);
     }
 
@@ -774,10 +784,10 @@
       if (mailRecipientCard && playerId) {
         mailRecipientCard.hidden = false;
         if (mailRecipientName) mailRecipientName.textContent = `Tu Sĩ: ${playerName || "Nhân vật đã chọn"}`;
-        if (mailRecipientMeta) mailRecipientMeta.textContent = `Tài khoản: ${username || "Hệ thống"} · Cảnh giới: ${realmCode || "Luyện Thể"}`;
+        if (mailRecipientMeta) mailRecipientMeta.textContent = `Tài khoản: ${username || "Hệ thống"} · Cảnh giới: ${nameOf("realm", realmCode) || "Luyện Thể"}`;
       }
       if (mailStatus) {
-        mailStatus.textContent = playerName ? `Người nhận: ${playerName}` : `Người nhận: ${playerId}`;
+        mailStatus.textContent = `Người nhận: ${playerName || username || "Nhân vật đã chọn"}`;
       }
       if (playerId && !cachedAccounts.some((a) => a.playerId === playerId)) {
         cachedAccounts.push({
@@ -792,7 +802,7 @@
         if (!opt) {
           opt = document.createElement("option");
           opt.value = playerId;
-          opt.textContent = `${playerName || "Tu Sĩ"} · [${realmCode || "Luyện Thể"}] (Tài khoản: ${username || "Hệ thống"})`;
+          opt.textContent = `${playerName || "Tu Sĩ"} · [${nameOf("realm", realmCode) || "Luyện Thể"}] (Tài khoản: ${username || "Hệ thống"})`;
           mailPlayerSelect.appendChild(opt);
         }
         mailPlayerSelect.value = playerId;
@@ -837,8 +847,8 @@
           body: JSON.stringify(payload),
         });
         const targetAcc = cachedAccounts.find((a) => a.playerId === payload.playerId);
-        const recipientDisplay = targetAcc?.playerName || payload.playerId;
-        mailStatus.textContent = `Đã gửi thành công tới Tu Sĩ “${recipientDisplay}” (Thư ID: ${res.mail?.id ?? "OK"})`;
+        const recipientDisplay = targetAcc?.playerName || targetAcc?.username || "đã chọn";
+        mailStatus.textContent = `Đã gửi thành công tới Tu Sĩ “${recipientDisplay}”`;
         if (typeof window !== "undefined" && typeof window.showToast === "function") {
           window.showToast(`Đã phát thư & quà thành công tới Tu Sĩ “${recipientDisplay}”!`, "success");
         }
@@ -1007,17 +1017,34 @@
       }
     }
 
+    // Mục tiêu đạt cảnh giới chọn theo tên; ô số ẩn vẫn là giá trị gửi đi.
+    function syncQuestTargetRealm(realmObjective) {
+      const select = document.getElementById("quest-target-realm");
+      const input = questForm.elements.target;
+      if (!select || !input) return;
+      select.hidden = !realmObjective;
+      input.hidden = realmObjective;
+      if (!realmObjective) return;
+      const value = String(Math.min(13, Math.max(1, Number(input.value) || 1)));
+      input.value = value;
+      if (globalThis.AdminNames?.setRealm) globalThis.AdminNames.setRealm(select, value);
+      else select.value = value;
+    }
+
     function updateQuestTargetUi() {
       if (!questEventTypeSelect || !questTargetCodeInput) return;
       const type = questEventTypeSelect.value;
+      const enterSelect = document.getElementById("quest-target-enter-select");
+      if (enterSelect) enterSelect.style.display = "none";
       const curCode = questTargetCodeInput.value || "";
       const realmObjective = type === "reach_realm";
       if (questTargetIdLabel) questTargetIdLabel.hidden = realmObjective;
       const turnInLabel = document.getElementById("quest-turn-in-label");
       if (turnInLabel) turnInLabel.hidden = type !== "collect_item";
       const countLabel = document.getElementById("quest-target-count-label");
-      if (countLabel) countLabel.textContent = realmObjective ? "Bậc cảnh giới (Chân Nguyên = 4)" : "Số lượng mục tiêu";
+      if (countLabel) countLabel.textContent = realmObjective ? "Cảnh giới cần đạt" : "Số lượng mục tiêu";
       if (questForm.elements.target) Object.assign(questForm.elements.target, { min: realmObjective ? 1 : 0, max: realmObjective ? 13 : 1000000 });
+      syncQuestTargetRealm(realmObjective);
       if (type === "monster_kill") {
         if (questTargetIdLabel?.firstChild) questTargetIdLabel.firstChild.textContent = "Quái vật mục tiêu ";
         if (questTargetMonsterSelect) {
@@ -1042,9 +1069,19 @@
         if (questTargetIdLabel?.firstChild) questTargetIdLabel.firstChild.textContent = "Bản đồ mục tiêu ";
         if (questTargetMonsterSelect) questTargetMonsterSelect.style.display = "none";
         if (questTargetItemSelect) questTargetItemSelect.style.display = "none";
-        questTargetCodeInput.style.display = "";
-        questTargetCodeInput.placeholder = "Tên hoặc mã bản đồ (VD: thung_lung_hoang_so)";
+        const mapSelect = document.getElementById("quest-target-enter-select");
+        const maps = globalThis.AdminNames?.maps() || [];
+        questTargetCodeInput.style.display = mapSelect && maps.length ? "none" : "";
+        questTargetCodeInput.placeholder = "Mã bản đồ";
         questTargetCodeInput.required = true;
+        if (mapSelect && maps.length) {
+          const known = maps.some((map) => map.code === curCode);
+          mapSelect.style.display = "";
+          mapSelect.innerHTML = '<option value="">-- Chọn bản đồ --</option>'
+            + maps.map((map) => `<option value="${esc(map.code)}">${esc(map.tenMap || map.code)}</option>`).join("")
+            + (curCode && !known ? `<option value="${esc(curCode)}">${esc(curCode)} (Hiện tại)</option>` : "");
+          mapSelect.value = curCode;
+        }
       } else {
         if (questTargetIdLabel?.firstChild) questTargetIdLabel.firstChild.textContent = "Đối tượng mục tiêu ";
         if (questTargetMonsterSelect) questTargetMonsterSelect.style.display = "none";
@@ -1148,7 +1185,7 @@
       } else {
         fields.category.value = "main";
         fields.giver.value = "Lão Tu Sĩ";
-        fields.location.value = "Thanh Vân Trấn";
+        fields.location.value = "";
         fields.eventType.value = "monster_kill";
         fields.target.value = 5;
         fields.initialStatus.value = "available";
@@ -1216,7 +1253,7 @@
         questState.loadingMore = false;
         questList.innerHTML = '<div class="loading">Đang tải nhiệm vụ…</div>';
       }
-      await Promise.all([ensureItemCatalog(), ensureMonsterCatalog()]);
+      await Promise.all([ensureItemCatalog(), ensureMonsterCatalog(), loadNames()]);
       const search = (document.getElementById("quest-search")?.value || "").trim();
       try {
         const res = await contentManager.list("quests", {
@@ -1266,6 +1303,12 @@
     questEventTypeSelect?.addEventListener("change", updateQuestTargetUi);
     questTargetMonsterSelect?.addEventListener("change", () => {
       if (questTargetCodeInput) questTargetCodeInput.value = questTargetMonsterSelect.value;
+    });
+    document.getElementById("quest-target-realm")?.addEventListener("change", (event) => {
+      questForm.elements.target.value = event.target.value;
+    });
+    document.getElementById("quest-target-enter-select")?.addEventListener("change", (event) => {
+      if (questTargetCodeInput) questTargetCodeInput.value = event.target.value;
     });
     questTargetItemSelect?.addEventListener("change", () => {
       if (questTargetCodeInput) questTargetCodeInput.value = questTargetItemSelect.value;
@@ -1362,7 +1405,7 @@
         });
         questState.editingId = id;
         await openQuests();
-        questStatus.textContent = `Đã lưu ${id} vào MySQL`;
+        questStatus.textContent = `Đã lưu ${record.title || id} vào MySQL`;
         if (typeof window !== "undefined" && typeof window.showToast === "function") {
           window.showToast(`Đã lưu nhiệm vụ “${record.title || id}” vào MySQL!`, "success");
         }
@@ -1378,17 +1421,17 @@
 
     questDeleteBtn?.addEventListener("click", async () => {
       if (questState.busy || !questState.editingId) return;
-      if (!window.confirm(`Xóa nhiệm vụ “${questState.editingId}”?`)) return;
+      const deletedTitle = questState.quests.find((q) => String(q.id) === questState.editingId)?.title || questState.editingId;
+      if (!window.confirm(`Xóa nhiệm vụ “${deletedTitle}”?`)) return;
       questState.busy = true;
       try {
         await contentManager.remove("quests", questState.editingId);
-        const deletedId = questState.editingId;
         questState.editingId = null;
         await openQuests();
         if (!questState.quests.length) resetQuestForm(null);
-        questStatus.textContent = `Đã xóa nhiệm vụ ${deletedId}.`;
+        questStatus.textContent = `Đã xóa nhiệm vụ “${deletedTitle}”.`;
         if (typeof window !== "undefined" && typeof window.showToast === "function") {
-          window.showToast(`Đã xóa nhiệm vụ ${deletedId} thành công!`, "success");
+          window.showToast(`Đã xóa nhiệm vụ “${deletedTitle}” thành công!`, "success");
         }
       } catch (error) {
         questStatus.textContent = error.message || "Không xóa được nhiệm vụ";
@@ -1508,7 +1551,7 @@
         const cat = s.category === "PASSIVE" ? "Nội tại" : "Chủ động";
         return `<button class="editor-list-row ${selected}" type="button" data-skill-code="${esc(code)}">`
           + `<b>${esc(s.name || code)}</b>`
-          + `<small>[Hệ ${esc(s.linhCan || "COMMON")}] · ${cat} · Tầng ${s.tier || 1}</small>`
+          + `<small>[Hệ ${esc(label("linhCan", s.linhCan || "COMMON"))}] · ${cat} · Tầng ${s.tier || 1}</small>`
           + `</button>`;
       }).join("");
       if (!rowsHtml) {
@@ -1678,7 +1721,7 @@
         });
         skillState.editingCode = code;
         await openSkills();
-        skillStatus.textContent = `Đã lưu ${code} vào MySQL`;
+        skillStatus.textContent = `Đã lưu ${record.name || code} vào MySQL`;
         if (typeof window !== "undefined" && typeof window.showToast === "function") {
           window.showToast(`Đã lưu kỹ năng “${record.name || code}” vào MySQL!`, "success");
         }
@@ -1694,7 +1737,7 @@
 
     skillDeleteBtn?.addEventListener("click", async () => {
       if (skillState.busy || !skillState.editingCode) return;
-      if (!window.confirm(`Xóa kỹ năng “${skillState.editingCode}”?`)) return;
+      if (!window.confirm(`Xóa kỹ năng “${skillState.skills.find((s) => String(s.code || s.id) === skillState.editingCode)?.name || skillState.editingCode}”?`)) return;
       skillState.busy = true;
       try {
         await contentManager.remove("skills", skillState.editingCode);

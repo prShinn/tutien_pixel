@@ -64,7 +64,7 @@
           <div class="content-grid"><section class="panel map-panel"><div class="panel-head"><div><span class="eyebrow">WORLD REGISTRY</span><h3>Bản đồ trong hệ thống</h3></div><a href="/admin/map-editor" class="text-link">Quản lý map →</a></div><div id="world-list" class="world-list"><div class="loading">Đang đọc world registry…</div></div></section><section class="panel roadmap"><div class="panel-head"><div><span class="eyebrow">MODULE ROADMAP</span><h3>Luồng mở rộng</h3></div></div><div class="module-row ready"><span>01</span><div><b>Map / Portal</b><small>Đang hoạt động · MySQL draft và publish</small></div><strong>Ready</strong></div><div class="module-row ready"><span>02</span><div><b>Monster spawn</b><small>Đang hoạt động · cấu hình nằm trong dữ liệu map</small></div><strong>Ready</strong></div><div class="module-row ready"><span>03</span><div><b>NPC / Quest</b><small>NPC lưu trong map; quest được đọc và áp dụng vào tiến độ runtime</small></div><strong>Ready</strong></div><div class="module-row ready"><span>04</span><div><b>Items / Loot / Skill</b><small>Admin lưu MySQL; item và skill được nạp vào catalog runtime</small></div><strong>Ready</strong></div><div class="module-row"><span>05</span><div><b>Tài khoản</b><small>Đọc từ MySQL · thao tác quản trị tài khoản chưa mở</small></div><strong>Chỉ xem</strong></div></section></div>
         </section>
         <section id="placeholder" class="placeholder-view"><div class="placeholder-mark">✦</div><span class="eyebrow">MODULE RESERVED</span><h2 id="placeholder-title">Module đang được chuẩn bị</h2><p>Quản lý tài khoản và moderation cần hoàn thiện phân quyền cùng lưu trữ bền vững trước khi mở thao tác.</p><a href="/admin" class="hero-action">Về tổng quan <span>→</span></a></section>
-        <section id="content-view" class="content-view"><div class="content-toolbar"><div><span class="eyebrow">BACKEND CONTENT</span><h2 id="content-title">Collection</h2><p id="content-meta">Đang xác minh MySQL…</p></div><div class="content-tools"><label class="content-search-label" for="content-search">Tìm bản ghi</label><input id="content-search" class="content-search" maxlength="100" type="search" placeholder="Tên, mã hoặc nội dung…" /><select id="item-type-filter" class="content-filter" aria-label="Lọc theo loại vật phẩm" hidden><option value="">Tất cả loại</option><option value="EQUIPMENT">Trang bị</option><option value="ENHANCE_GEM">Ngọc Cường Hóa</option><option value="PROTECT_CHARM">Bùa Bảo Vệ</option><option value="POTION">Đan Dược / Thuốc</option><option value="STONE">Linh Thạch Nhỏ</option><option value="ELEMSTONE">Đá Linh Căn</option><option value="LINDAN">Linh Đan Bổ Trợ</option><option value="BREAKTHROUGH_PILL">Đan Phá Cảnh</option><option value="MATERIAL">Nguyên liệu</option><option value="MAT">Nguyên liệu (MAT)</option><option value="CONSUME">Tiêu hao</option><option value="BAG_EXPAND">Mở rộng túi</option><option value="STAT_RESET">Tẩy điểm</option><option value="EXCHANGE_XU">Thẻ đổi Xu</option></select><select id="item-rarity-filter" class="content-filter" aria-label="Lọc theo phẩm chất" hidden><option value="">Tất cả phẩm chất</option><option value="NORMAL">Thường (Normal)</option><option value="MAGIC">Ma Pháp (Magic)</option><option value="EXL">Hoàn Hảo (Exl)</option><option value="ANCIENT">Thần Thánh (Ancient)</option></select><button id="open-sample-items" class="hero-action sample-trigger" type="button" aria-expanded="false" aria-controls="sample-items-tool" hidden>✦ Bổ sung bộ mẫu</button><button id="open-item-studio" class="hero-action" type="button" hidden>+ Tạo từ Item Studio</button><button id="open-monster-studio" class="hero-action" type="button" hidden>+ Tạo quái từ ảnh</button><button id="new-record" class="hero-action" type="button">+ Thêm bản ghi</button></div></div>
+        <section id="content-view" class="content-view"><div class="content-toolbar"><div><span class="eyebrow">BACKEND CONTENT</span><h2 id="content-title">Collection</h2><p id="content-meta">Đang xác minh MySQL…</p></div><div class="content-tools"><label class="content-search-label" for="content-search">Tìm bản ghi</label><input id="content-search" class="content-search" maxlength="100" type="search" placeholder="Tên, mã hoặc nội dung…" /><select id="item-type-filter" class="content-filter" aria-label="Lọc theo loại vật phẩm" hidden><option value="">Tất cả loại</option><option value="EQUIPMENT">Trang bị</option><option value="ENHANCE_GEM">Ngọc Cường Hóa</option><option value="PROTECT_CHARM">Bùa Bảo Vệ</option><option value="POTION">Đan Dược / Thuốc</option><option value="STONE">Linh Thạch Nhỏ</option><option value="ELEMSTONE">Đá Linh Căn</option><option value="LINDAN">Linh Đan Bổ Trợ</option><option value="BREAKTHROUGH_PILL">Đan Phá Cảnh</option><option value="MATERIAL">Nguyên liệu</option><option value="MAT">Nguyên liệu</option><option value="CONSUME">Tiêu hao</option><option value="BAG_EXPAND">Mở rộng túi</option><option value="STAT_RESET">Tẩy điểm</option><option value="EXCHANGE_XU">Thẻ đổi Xu</option></select><select id="item-rarity-filter" class="content-filter" aria-label="Lọc theo phẩm chất" hidden><option value="">Tất cả phẩm chất</option><option value="NORMAL">Thường</option><option value="MAGIC">Ma Pháp</option><option value="EXL">Hoàn Hảo</option><option value="ANCIENT">Thần Thánh</option></select><button id="open-sample-items" class="hero-action sample-trigger" type="button" aria-expanded="false" aria-controls="sample-items-tool" hidden>✦ Bổ sung bộ mẫu</button><button id="open-item-studio" class="hero-action" type="button" hidden>+ Tạo từ Item Studio</button><button id="open-monster-studio" class="hero-action" type="button" hidden>+ Tạo quái từ ảnh</button><button id="new-record" class="hero-action" type="button">+ Thêm bản ghi</button></div></div>
           <section id="sample-items-tool" class="sample-items-tool" aria-labelledby="sample-items-title" hidden>
             <header><div><span class="eyebrow">KHO MẪU</span><h3 id="sample-items-title">Trang bị và vật phẩm nhập môn</h3></div><button id="close-sample-items" class="sample-close" type="button" aria-label="Đóng công cụ bộ mẫu">×</button></header>
             <p>Bộ mẫu gồm 12 trang bị (Nón, Giáp, Quần, Giày ở 3 cảnh giới) và 8 vật phẩm tiêu hao, linh thạch, nguyên liệu. Khi Backend xác nhận MySQL sẵn sàng, dữ liệu được ghi bền vững; nếu MySQL lỗi, thao tác sẽ bị chặn và không chuyển sang lưu RAM.</p>
@@ -114,9 +114,9 @@
               <div class="item-studio-fields">
                 <label>Tên<input name="itemName" required maxlength="80" /></label>
                 <label>Mã vật phẩm<input name="code" required maxlength="80" pattern="[A-Z0-9_]+" spellcheck="false" /></label>
-                <label>Loại vật phẩm<select name="type"><option value="EQUIPMENT">Trang bị</option><option value="ENHANCE_GEM">Ngọc Cường Hóa</option><option value="PROTECT_CHARM">Bùa Bảo Vệ</option><option value="POTION">Đan Dược / Thuốc</option><option value="STONE">Linh Thạch Nhỏ</option><option value="ELEMSTONE">Đá Linh Căn</option><option value="LINDAN">Linh Đan Bổ Trợ</option><option value="BREAKTHROUGH_PILL">Đan Phá Cảnh</option><option value="MATERIAL" selected>Nguyên liệu</option><option value="MAT">Nguyên liệu (MAT)</option><option value="CONSUME">Vật phẩm tiêu hao</option><option value="BAG_EXPAND">Mở rộng túi đồ</option><option value="STAT_RESET">Tẩy điểm thuộc tính</option><option value="EXCHANGE_XU">Thẻ đổi Xu</option></select></label>
-                <label>Phẩm chất<select name="rarity"><option value="NORMAL">Thường (Normal)</option><option value="MAGIC" selected>Ma Pháp (Magic)</option><option value="EXL">Hoàn Hảo (Exl)</option><option value="ANCIENT">Thần Thánh (Ancient)</option></select></label>
-                <label>Cảnh giới yêu cầu<input name="requiredRealmStt" type="number" min="1" max="12" value="1" required /></label>
+                <label>Loại vật phẩm<select name="type"><option value="EQUIPMENT">Trang bị</option><option value="ENHANCE_GEM">Ngọc Cường Hóa</option><option value="PROTECT_CHARM">Bùa Bảo Vệ</option><option value="POTION">Đan Dược / Thuốc</option><option value="STONE">Linh Thạch Nhỏ</option><option value="ELEMSTONE">Đá Linh Căn</option><option value="LINDAN">Linh Đan Bổ Trợ</option><option value="BREAKTHROUGH_PILL">Đan Phá Cảnh</option><option value="MATERIAL" selected>Nguyên liệu</option><option value="MAT">Nguyên liệu</option><option value="CONSUME">Vật phẩm tiêu hao</option><option value="BAG_EXPAND">Mở rộng túi đồ</option><option value="STAT_RESET">Tẩy điểm thuộc tính</option><option value="EXCHANGE_XU">Thẻ đổi Xu</option></select></label>
+                <label>Phẩm chất<select name="rarity"><option value="NORMAL">Thường</option><option value="MAGIC" selected>Ma Pháp</option><option value="EXL">Hoàn Hảo</option><option value="ANCIENT">Thần Thánh</option></select></label>
+                <label>Cảnh giới yêu cầu<select name="requiredRealmStt" data-realm="stt" required><option value="1">Luyện Thể</option></select></label>
                 <label>Cấp vật phẩm (iLvl)<input name="itemLevel" type="number" min="1" max="999" value="10" required /></label>
                 <label>Thuộc tính Ngũ Hành<select name="linhCan"><option value="">Chung (Mọi hệ)</option><option value="KIM">Kim</option><option value="MOC">Mộc</option><option value="THUY">Thủy</option><option value="HOA">Hỏa</option><option value="THO">Thổ</option><option value="QUANG">Quang</option><option value="AM">Ám</option><option value="PHONG">Phong</option><option value="LOI">Lôi</option></select></label>
                 <label>Tiền tệ Shop<select name="currency"><option value="XU" selected>Xu</option><option value="LINH_THACH">Bạc (Kỳ Trân Các)</option></select></label>
@@ -148,7 +148,7 @@
               </fieldset>
               <fieldset data-item-type="ENHANCE_GEM" hidden disabled>
                 <legend>Thuộc tính Ngọc Cường Hóa</legend>
-                <label>Loại ngọc<select name="gemTier"><option value="BLESS">Ngọc Ước Nguyện (Bless)</option><option value="SOUL">Ngọc Tâm Linh (Soul)</option><option value="CHAOS">Ngọc Hỗn Nguyên (Chaos)</option></select></label>
+                <label>Loại ngọc<select name="gemTier"><option value="BLESS">Ngọc Ước Nguyện</option><option value="SOUL">Ngọc Tâm Linh</option><option value="CHAOS">Ngọc Hỗn Nguyên</option></select></label>
               </fieldset>
               <fieldset data-item-type="POTION" hidden disabled>
                 <legend>Hồi phục</legend>
@@ -172,8 +172,8 @@
               <fieldset data-item-type="BREAKTHROUGH_PILL" hidden disabled>
                 <legend>Đan Phá Cảnh (Đột phá)</legend>
                 <div class="item-studio-fields">
-                  <label>Cảnh giới đích<input name="realmCode" maxlength="64" value="TRUC_CO" placeholder="TRUC_CO" /></label>
-                  <label>Phẩm chất đan<select name="quality"><option value="HA_PHAM">Hạ phẩm (HA_PHAM)</option><option value="TRUNG_PHAM">Trung phẩm (TRUNG_PHAM)</option><option value="THUONG_PHAM">Thượng phẩm (THUONG_PHAM)</option><option value="CUC_PHAM">Cực phẩm (CUC_PHAM)</option></select></label>
+                  <label>Cảnh giới đích<select name="realmCode" data-realm="code"><option value="KHI_DONG">Khí Động</option></select></label>
+                  <label>Phẩm chất đan<select name="quality"><option value="HA_PHAM">Hạ phẩm</option><option value="TRUNG_PHAM">Trung phẩm</option><option value="THUONG_PHAM">Thượng phẩm</option><option value="CUC_PHAM">Cực phẩm</option></select></label>
                   <label>Nhãn phẩm chất<input name="qualityLabel" maxlength="64" value="Hạ phẩm" /></label>
                   <label>Tỷ lệ phá cảnh (+)<input name="breakthroughRate" type="number" min="0.01" max="1" step="0.01" value="0.7" /></label>
                 </div>
@@ -289,14 +289,14 @@
               <div class="item-studio-fields">
                 <label>Mã công thức<input name="code" required maxlength="64" pattern="[A-Za-z0-9_-]+" placeholder="Tự động theo tên công thức" /></label>
                 <label>Tên hiển thị<input name="name" required maxlength="80" /></label>
-                <label>Nhóm công thức<select name="category"><option value="BREAKTHROUGH">Phá Cảnh (BREAKTHROUGH)</option><option value="CULTIVATION">Tu Vi (CULTIVATION)</option><option value="SUPPORT">Hỗ Trợ (SUPPORT)</option><option value="BASIC">Cơ bản (BASIC)</option><option value="MID">Trung cấp (MID)</option><option value="HIGH">Cao cấp (HIGH)</option><option value="EXTREME">Cực phẩm (EXTREME)</option></select></label>
-                <label>Phẩm chất đan<select name="quality"><option value="HA_PHAM">Hạ phẩm (HA_PHAM)</option><option value="TRUNG_PHAM">Trung phẩm (TRUNG_PHAM)</option><option value="THUONG_PHAM">Thượng phẩm (THUONG_PHAM)</option><option value="CUC_PHAM">Cực phẩm (CUC_PHAM)</option></select></label>
+                <label>Nhóm công thức<select name="category"><option value="BREAKTHROUGH">Phá Cảnh</option><option value="CULTIVATION">Tu Vi</option><option value="SUPPORT">Hỗ Trợ</option><option value="BASIC">Cơ bản</option><option value="MID">Trung cấp</option><option value="HIGH">Cao cấp</option><option value="EXTREME">Cực phẩm</option></select></label>
+                <label>Phẩm chất đan<select name="quality"><option value="HA_PHAM">Hạ phẩm</option><option value="TRUNG_PHAM">Trung phẩm</option><option value="THUONG_PHAM">Thượng phẩm</option><option value="CUC_PHAM">Cực phẩm</option></select></label>
                 <label>Vật phẩm đầu ra<select name="outputItemCode" id="alchemy-output-select" required></select></label>
                 <label>Đan đột biến (+5%)<select name="upgradedItemCode" id="alchemy-upgraded-select"><option value="">-- Không có đan đột biến --</option></select></label>
                 <label>Số lượng ra lò<input name="outputQuantity" type="number" min="1" max="99" value="1" required /></label>
                 <label>Tỷ lệ thành công (≤0.70)<input name="craftSuccessRate" type="number" min="0.01" max="0.7" step="0.01" value="0.65" required /></label>
                 <label>Xác suất đột biến (0..0.5)<input name="mutationChance" type="number" min="0" max="0.5" step="0.01" value="0.05" required /></label>
-                <label>Cảnh giới yêu cầu<input name="requiredRealmStt" type="number" min="1" max="12" value="1" required /></label>
+                <label>Cảnh giới yêu cầu<select name="requiredRealmStt" data-realm="stt" required><option value="1">Luyện Thể</option></select></label>
                 <label>Chi phí Xu<input name="costXu" type="number" min="0" max="100000000" value="100" required /></label>
                 <label>Chi phí Bạc<input name="costLinhThach" type="number" min="0" max="100000000" value="0" required /></label>
               </div>
@@ -320,12 +320,13 @@
               <h2>Bảng rớt đồ (Loot Tables)</h2>
               <p>Gán vật phẩm &amp; xác suất rớt cho từng loại quái/boss trong bản đồ.</p>
             </div>
-            <div class="content-tools"><input id="loot-search" class="content-search" type="search" placeholder="Tìm mã bảng rớt…" /><button id="loot-new-btn" class="hero-action" type="button">+ Tạo bảng rớt</button></div>
+            <div class="content-tools"><input id="loot-search" class="content-search" type="search" placeholder="Tìm tên bảng rớt…" /><button id="loot-new-btn" class="hero-action" type="button">+ Tạo bảng rớt</button></div>
           </div>
           <div class="split-editor-layout">
             <aside class="panel editor-list-panel"><div id="loot-list" class="editor-list"><div class="loading">Đang tải bảng rớt…</div></div></aside>
             <form id="loot-form" class="panel editor-form-panel">
               <div class="panel-head"><div><span class="eyebrow">DROP TABLE EDITOR</span><h3 id="loot-form-title">Tạo bảng rớt mới</h3></div><span id="loot-status" class="vfx-save-state" role="status"></span></div>
+              <label>Tên bảng rớt<input name="name" maxlength="80" placeholder="Rớt của yêu thú cấp 2" /></label>
               <label>Mã bảng rớt (ID)<input name="id" required maxlength="64" pattern="[A-Za-z0-9_-]+" placeholder="table_yeu_thu_lv2" /></label>
               <fieldset class="dynamic-rows-box">
                 <legend>Danh sách vật phẩm rớt (Chance 0..1)</legend>
@@ -347,7 +348,7 @@
               <h2>Quản lý Nhiệm vụ</h2>
               <p>Thiết lập chuỗi nhiệm vụ cốt truyện, săn yêu thú, thu thập tài nguyên và phần thưởng.</p>
             </div>
-            <div class="content-tools"><input id="quest-search" class="content-search" type="search" placeholder="Tìm mã hoặc tên nhiệm vụ…" /><select id="quest-category-filter" class="content-filter"><option value="">Tất cả phân loại</option><option value="main">Chính tuyến (main)</option><option value="side">Phụ tuyến (side)</option><option value="daily">Hàng ngày (daily)</option><option value="secret">Nhiệm vụ ẩn (secret)</option></select><button id="quest-new-btn" class="hero-action" type="button">+ Nhiệm vụ mới</button></div>
+            <div class="content-tools"><input id="quest-search" class="content-search" type="search" placeholder="Tìm mã hoặc tên nhiệm vụ…" /><select id="quest-category-filter" class="content-filter"><option value="">Tất cả phân loại</option><option value="main">Chính tuyến</option><option value="side">Phụ tuyến</option><option value="daily">Hàng ngày</option><option value="secret">Nhiệm vụ ẩn</option></select><button id="quest-new-btn" class="hero-action" type="button">+ Nhiệm vụ mới</button></div>
           </div>
           <div class="split-editor-layout">
             <aside class="panel editor-list-panel"><div id="quest-list" class="editor-list"><div class="loading">Đang tải nhiệm vụ…</div></div></aside>
@@ -356,28 +357,31 @@
               <div class="item-studio-fields">
                 <label>Mã nhiệm vụ (ID)<input name="id" required maxlength="64" pattern="[a-z0-9_-]+" placeholder="novice-01-first-step" /></label>
                 <label>Tên nhiệm vụ<input name="title" required maxlength="100" placeholder="Bước Đầu Tu Tiên" /></label>
-                <label>Phân loại<select name="category"><option value="main">Chính tuyến (main)</option><option value="side">Phụ tuyến (side)</option><option value="daily">Hàng ngày (daily)</option><option value="secret">Nhiệm vụ ẩn (secret)</option></select></label>
+                <label>Phân loại<select name="category"><option value="main">Chính tuyến</option><option value="side">Phụ tuyến</option><option value="daily">Hàng ngày</option><option value="secret">Nhiệm vụ ẩn</option></select></label>
                 <label>Người giao nhiệm vụ<input name="giver" required maxlength="80" value="Lão Tu Sĩ" /></label>
                 <label>NPC giao nhiệm vụ<select id="quest-giver-npc"><option value="">Không gắn NPC (nhận trong sổ)</option></select></label>
                 <label>NPC nhận trả nhiệm vụ<select id="quest-turnin-npc"><option value="">Giống NPC giao</option></select></label>
-                <label>Khu vực<input name="location" required maxlength="100" value="Thanh Vân Trấn" /></label>
+                <label id="quest-area-map-label">Bản đồ làm nhiệm vụ<select id="quest-area-map"><option value="">Tự xác định theo mục tiêu</option></select></label>
+                <label id="quest-area-pack-label">Điểm đến trong khu vực<select id="quest-area-pack"><option value="">Bãi quái phù hợp đầu tiên</option></select></label>
+                <input name="location" type="hidden" />
                 <label>Mục tiêu ngắn gọn<input name="objective" required maxlength="160" placeholder="Đánh bại 5 Mộc Nhân" /></label>
-                <label>Loại sự kiện<select name="eventType"><option value="monster_kill">Diệt yêu thú (monster_kill)</option><option value="collect_item">Thu thập vật phẩm (collect_item)</option><option value="map_enter">Khám phá bản đồ (map_enter)</option><option value="reach_realm">Đạt cảnh giới</option></select></label>
-                <label><span id="quest-target-count-label">Số lượng mục tiêu</span><input name="target" type="number" min="0" max="1000000" value="5" required /></label>
+                <label>Loại sự kiện<select name="eventType"><option value="monster_kill">Diệt yêu thú</option><option value="collect_item">Thu thập vật phẩm</option><option value="map_enter">Khám phá bản đồ</option><option value="reach_realm">Đạt cảnh giới</option></select></label>
+                <label><span id="quest-target-count-label">Số lượng mục tiêu</span><input name="target" type="number" min="0" max="1000000" value="5" required /><select id="quest-target-realm" data-realm="stt" aria-label="Cảnh giới cần đạt" hidden><option value="1">Luyện Thể</option></select></label>
                 <label id="quest-target-id-label">Đối tượng mục tiêu
                   <select id="quest-target-monster-select" class="quest-target-select"></select>
                   <select id="quest-target-item-select" class="quest-target-select" style="display:none;"></select>
+                  <select id="quest-target-enter-select" class="quest-target-select" style="display:none;"></select>
                   <input name="targetCode" id="quest-target-code-input" class="quest-target-input" maxlength="80" placeholder="Mã hoặc tên mục tiêu" style="display:none;" />
                 </label>
                 <label id="quest-requires-id-label">Nhiệm vụ cha (hoàn thành để mở khóa)
                   <select id="quest-requires-select">
                     <option value="">-- Không yêu cầu nhiệm vụ tiên quyết --</option>
                   </select>
-                  <input name="requiresQuestId" id="quest-requires-input" pattern="[a-z0-9_-]+" maxlength="64" placeholder="Hoặc nhập ID nhiệm vụ cha" />
+                  <input name="requiresQuestId" id="quest-requires-input" type="hidden" />
                 </label>
                 <label id="quest-target-map-label">Giới hạn bản đồ<select id="quest-target-map"><option value="">Mọi bản đồ</option></select></label>
                 <label id="quest-turn-in-label" hidden><input type="checkbox" name="turnInItems" /> Giao vật phẩm khi nhận thưởng</label>
-                <label>Trạng thái ban đầu<select name="initialStatus"><option value="available">Có thể nhận (available)</option><option value="active">Tự động nhận (active)</option></select></label>
+                <label>Trạng thái ban đầu<select name="initialStatus"><option value="available">Có thể nhận</option><option value="active">Tự động nhận</option></select></label>
               </div>
               <label>Cốt truyện &amp; Mô tả chi tiết<textarea name="summary" required maxlength="300" rows="3">Tu hành gian nan, bước đầu tiên cần rèn luyện thể phách vững vàng.</textarea></label>
               <fieldset class="dynamic-rows-box">
@@ -420,7 +424,7 @@
               <h2>Quản lý Kỹ năng &amp; Chỉ số</h2>
               <p>Cấu hình toàn bộ chiêu thức Ngũ Hành, tiêu hao MP, sát thương, hiệu ứng và nội tại.</p>
             </div>
-            <div class="content-tools"><input id="skill-search" class="content-search" type="search" placeholder="Tìm mã hoặc tên kỹ năng…" /><select id="skill-root-filter" class="content-filter"><option value="">Tất cả linh căn</option><option value="COMMON">Dùng chung (COMMON)</option><option value="KIM">Kim</option><option value="MOC">Mộc</option><option value="THUY">Thủy</option><option value="HOA">Hỏa</option><option value="THO">Thổ</option><option value="PHONG">Phong</option><option value="LOI">Lôi</option><option value="QUANG">Quang</option><option value="AM">Ám</option></select><button id="skill-new-btn" class="hero-action" type="button">+ Kỹ năng mới</button></div>
+            <div class="content-tools"><input id="skill-search" class="content-search" type="search" placeholder="Tìm mã hoặc tên kỹ năng…" /><select id="skill-root-filter" class="content-filter"><option value="">Tất cả linh căn</option><option value="COMMON">Dùng chung</option><option value="KIM">Kim</option><option value="MOC">Mộc</option><option value="THUY">Thủy</option><option value="HOA">Hỏa</option><option value="THO">Thổ</option><option value="PHONG">Phong</option><option value="LOI">Lôi</option><option value="QUANG">Quang</option><option value="AM">Ám</option></select><button id="skill-new-btn" class="hero-action" type="button">+ Kỹ năng mới</button></div>
           </div>
           <div class="split-editor-layout">
             <aside class="panel editor-list-panel"><div id="skill-list" class="editor-list"><div class="loading">Đang tải danh mục kỹ năng…</div></div></aside>
@@ -429,17 +433,17 @@
               <div class="item-studio-fields">
                 <label>Mã kỹ năng (Code)<input name="code" required maxlength="64" pattern="[A-Za-z0-9_-]+" placeholder="Tự động theo tên kỹ năng" /></label>
                 <label>Tên kỹ năng<input name="name" required maxlength="80" placeholder="Tam Hoa Tụ Đỉnh" /></label>
-                <label>Linh căn<select name="linhCan"><option value="COMMON">Dùng chung (COMMON)</option><option value="KIM">Kim</option><option value="MOC">Mộc</option><option value="THUY">Thủy</option><option value="HOA">Hỏa</option><option value="THO">Thổ</option><option value="PHONG">Phong</option><option value="LOI">Lôi</option><option value="QUANG">Quang</option><option value="AM">Ám</option></select></label>
+                <label>Linh căn<select name="linhCan"><option value="COMMON">Dùng chung</option><option value="KIM">Kim</option><option value="MOC">Mộc</option><option value="THUY">Thủy</option><option value="HOA">Hỏa</option><option value="THO">Thổ</option><option value="PHONG">Phong</option><option value="LOI">Lôi</option><option value="QUANG">Quang</option><option value="AM">Ám</option></select></label>
                 <label>Tầng / Cấp bậc (Tier)<input name="tier" type="number" min="1" max="12" value="1" required /></label>
-                <label>Phân loại loại hình<select name="type"><option value="COMMON">Phổ thông (COMMON)</option><option value="PHYS">Vật lý (PHYS)</option><option value="MAGIC">Phép thuật (MAGIC)</option></select></label>
-                <label>Cơ chế thi triển<select name="category"><option value="ACTIVE">Chủ động (ACTIVE)</option><option value="PASSIVE">Nội tại (PASSIVE)</option></select></label>
+                <label>Phân loại loại hình<select name="type"><option value="COMMON">Phổ thông</option><option value="PHYS">Vật lý</option><option value="MAGIC">Phép thuật</option></select></label>
+                <label>Cơ chế thi triển<select name="category"><option value="ACTIVE">Chủ động</option><option value="PASSIVE">Nội tại</option></select></label>
                 <label>Tiêu hao MP<input name="mpTieuHao" type="number" min="0" max="10000" value="10" required /></label>
                 <label>Thời gian hồi chiêu (s)<input name="hoiChieu" type="number" min="0" max="300" step="0.1" value="1.5" required /></label>
                 <label>Tầm xuất chiêu (ô)<input name="range" type="number" min="0" max="30" step="0.5" value="3.5" required /></label>
                 <label>Hệ số sát thương (1.0 = 100%)<input name="satThuong" type="number" min="0" max="50" step="0.05" value="1.2" required /></label>
                 <label>Bán kính lan AOE (0=đơn thể)<input name="dienRong" type="number" min="0" max="20" step="0.5" value="0" required /></label>
-                <label>Chỉ số tỷ lệ (Scaling)<select name="scalingStat"><option value="str">Sức Mạnh (STR)</option><option value="agi">Thân Pháp (AGI)</option><option value="ene">Tinh Thần (ENE)</option><option value="vit">Thể Lực (VIT)</option></select></label>
-                <label>Hiệu ứng chiến đấu<select name="effect"><option value="">Không có hiệu ứng</option><option value="buff_hp_regen">Hồi máu liên tục (HP Regen)</option><option value="buff_mp_regen">Hồi MP liên tục (MP Regen)</option><option value="buff_vitals">Hồi song song HP &amp; MP</option><option value="heal">Hồi phục tức thì (Heal)</option><option value="restore_mp">Hồi MP tức thì</option><option value="shield">Hộ thuẫn hấp thụ (Shield)</option><option value="buff_atk">Tăng sức tấn công</option><option value="buff_def">Tăng phòng thủ</option><option value="buff_crit">Tăng tỷ lệ chí mạng</option><option value="buff_spd">Tăng tốc độ di chuyển</option><option value="slow">Làm chậm (Slow)</option><option value="stun">Làm choáng (Stun)</option><option value="burn">Thiêu đốt (Burn DoT)</option><option value="poison">Trúng độc (Poison DoT)</option><option value="armor_break">Phá giáp (Armor Break)</option><option value="cleanse">Hóa giải hiệu ứng xấu</option></select></label>
+                <label>Chỉ số tỷ lệ (Scaling)<select name="scalingStat"><option value="str">Sức Mạnh</option><option value="agi">Thân Pháp</option><option value="ene">Tinh Thần</option><option value="vit">Thể Lực</option></select></label>
+                <label>Hiệu ứng chiến đấu<select name="effect"><option value="">Không có hiệu ứng</option><option value="buff_hp_regen">Hồi máu liên tục (HP Regen)</option><option value="buff_mp_regen">Hồi MP liên tục (MP Regen)</option><option value="buff_vitals">Hồi song song HP &amp; MP</option><option value="heal">Hồi phục tức thì</option><option value="restore_mp">Hồi MP tức thì</option><option value="shield">Hộ thuẫn hấp thụ</option><option value="buff_atk">Tăng sức tấn công</option><option value="buff_def">Tăng phòng thủ</option><option value="buff_crit">Tăng tỷ lệ chí mạng</option><option value="buff_spd">Tăng tốc độ di chuyển</option><option value="slow">Làm chậm</option><option value="stun">Làm choáng</option><option value="burn">Thiêu đốt (Burn DoT)</option><option value="poison">Trúng độc (Poison DoT)</option><option value="armor_break">Phá giáp</option><option value="cleanse">Hóa giải hiệu ứng xấu</option></select></label>
                 <label>Giá trị hiệu ứng<input name="effectVal" type="number" min="-10000" max="10000" value="0" /></label>
                 <label>Thời gian duy trì buff (s)<input name="thoiGianBuff" type="number" min="0" max="3600" value="0" /></label>
               </div>
@@ -499,7 +503,7 @@
               </div>
             </div>
             <div class="form-grid-3">
-              <label>Loại thư<select name="sourceType"><option value="ADMIN">Quà Admin (ADMIN)</option><option value="EVENT">Sự kiện (EVENT)</option><option value="COMPENSATION">Bồi thường (COMPENSATION)</option><option value="SYSTEM">Hệ thống (SYSTEM)</option><option value="TOPUP_BONUS">Thưởng nạp (TOPUP_BONUS)</option></select></label>
+              <label>Loại thư<select name="sourceType"><option value="ADMIN">Quà Admin</option><option value="EVENT">Sự kiện</option><option value="COMPENSATION">Bồi thường</option><option value="SYSTEM">Hệ thống</option><option value="TOPUP_BONUS">Thưởng nạp</option></select></label>
               <label>Tiêu đề thư<input name="title" required maxlength="100" value="Quà hỗ trợ từ Thiên Đạo" /></label>
               <label>Hết hạn sau (giờ)<input name="expiresInHours" type="number" min="1" max="720" value="168" /></label>
             </div>
@@ -594,15 +598,16 @@
     <script src="/js/api.js?v=7"></script>
     <script>window.ctx = null; window.S = { player: null }; window.CFG = {};</script>
     <script src="/admin/admin-auth.js?v=2"></script>
+    <script src="/admin/admin-names.js?v=2"></script>
     <script src="/js/visual-effects.js?v=2"></script>
     <script src="/js/item-fx.js?v=1"></script>
     <script src="/js/skill-vfx.js?v=32"></script>
     <script src="/admin/content-utils.js?v=10"></script>
     <script src="/admin/content-manager.js?v=10"></script>
-    <script src="/admin/item-studio.js?v=12"></script>
-    <script src="/admin/monster-studio.js?v=11"></script>
-    <script src="/admin/quest-extras.js?v=2"></script>
-    <script src="/admin/admin-editors.js?v=13"></script>
-    <script src="/admin/admin.js?v=30"></script>
+    <script src="/admin/item-studio.js?v=14"></script>
+    <script src="/admin/monster-studio.js?v=12"></script>
+    <script src="/admin/quest-extras.js?v=4"></script>
+    <script src="/admin/admin-editors.js?v=15"></script>
+    <script src="/admin/admin.js?v=31"></script>
   </body>
 </html>

@@ -157,11 +157,23 @@ const QuestUI = {
     this.npcMarks = marks;
   },
 
-  goToNpc(target) {
-    const npc = (S.npcs || []).find((entry) => entry.id === target?.id);
-    if (!npc) return UI.notify(`Hãy đến ${target?.mapName || "bản đồ khác"} để gặp ${target?.name || "NPC"}.`, "warning");
+  // Nơi cần tới cho bước hiện tại: NPC để nhận/trả, hoặc khu vực làm nhiệm vụ máy chủ chỉ định.
+  targetFor(quest) {
+    const npc = this.npcFor(quest);
+    if (npc) return { mapCode: npc.mapCode, mapName: npc.mapName, npcId: npc.id, label: npc.name };
+    const area = quest?.status === "active" ? quest.destination : null;
+    return area ? { mapCode: area.mapCode, mapName: area.mapName, x: area.x, y: area.y, label: area.label } : null;
+  },
+
+  areaText(area) {
+    return area.label && area.label !== area.mapName ? `${area.mapName} · ${area.label}` : area.mapName;
+  },
+
+  guide(quest = this.trackerQuest()) {
+    const target = this.targetFor(quest);
+    if (!target) return UI.notify("Nhiệm vụ này không có điểm đến cố định.", "warning");
     this.close();
-    if (!World.approachNpc(npc)) UI.notify("Không tìm được đường đến nhân vật này.", "warning");
+    World.travelTo(target);
   },
 
   // ── Nhiệm vụ trong hội thoại NPC ──
@@ -401,7 +413,10 @@ const QuestUI = {
       state.textContent = statusMessages[quest.status] || "NHIỆM VỤ";
     }
     if (objective) objective.textContent = quest.objective;
-    if (location) location.textContent = npc ? `GẶP ${npc.name} · ${npc.mapName}` : quest.location ? `KHU VỰC · ${quest.location}` : "KHU VỰC · Chưa xác định";
+    const area = quest.status === "active" ? quest.destination : null;
+    if (location) location.textContent = npc ? `GẶP ${npc.name} · ${npc.mapName}` : area ? `KHU VỰC · ${this.areaText(area)}` : quest.location ? `KHU VỰC · ${quest.location}` : "KHU VỰC · Chưa xác định";
+    const go = document.getElementById("quest-tracker-go");
+    if (go) go.hidden = !this.targetFor(quest);
     if (guide) {
       const giver = quest.giver ? `NPC giao: ${quest.giver}. ` : "";
       guide.textContent = `${giver}${quest.summary || "Thực hiện mục tiêu để tiếp tục hành trình."}`;
@@ -577,13 +592,8 @@ const QuestUI = {
     if (this.busy) action.textContent = "Đang xử lý…";
     else if (npc) {
       const verb = quest.status === "ready" ? "trả" : "nhận";
-      if (npc.mapCode === S.mapCode) {
-        action.textContent = `Đi đến ${npc.name} để ${verb}`;
-        action.addEventListener("click", () => this.goToNpc(npc));
-      } else {
-        action.textContent = `Gặp ${npc.name} ở ${npc.mapName} để ${verb}`;
-        action.disabled = true;
-      }
+      action.textContent = npc.mapCode === S.mapCode ? `Đi đến ${npc.name} để ${verb}` : `Đi đến ${npc.name} (${npc.mapName}) để ${verb}`;
+      action.addEventListener("click", () => this.guide(quest));
     } else if (quest.status === "available") {
       action.textContent = "Nhận nhiệm vụ";
       action.addEventListener("click", () => this.acceptSelected());
@@ -604,6 +614,15 @@ const QuestUI = {
 
     const footer = document.createElement("div");
     footer.className = "quest-detail-footer";
+    if (quest.status === "active" && quest.destination) {
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "quest-action";
+      go.textContent = "Tự tìm đường";
+      go.title = `Đi đến ${this.areaText(quest.destination)}`;
+      go.addEventListener("click", () => this.guide(quest));
+      footer.appendChild(go);
+    }
     footer.appendChild(action);
     host.replaceChildren(header, metadata, ...(requirements ? [requirements] : []), objective, rewardSection, footer);
   },

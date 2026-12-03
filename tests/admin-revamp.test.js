@@ -381,7 +381,7 @@ test("mountMonsterStudio supports loadRecord, edit mode banner, keeps sprite wit
   assert.equal(controls.hp.value, 50000);
   assert.equal(controls.respawn.value, 120);
   assert.equal(modeBanner.hidden, false);
-  assert.match(modeLabel.textContent, /BOSS_HAC_HO/);
+  assert.doesNotMatch(modeLabel.textContent, /BOSS_HAC_HO/, "banner hiện tên, không hiện mã");
   assert.equal(saveBtn.textContent, "Lưu thay đổi quái vật");
 
   // 2. Submit update without needing new PNG
@@ -698,8 +698,8 @@ test("Admin Mail & Name-First UX displays character names and protects raw ID fr
   assert.match(currentMapEditorHtml, /<select\s+id="portal-required-quest"/);
 
   // 6. Content table displays gameplay attributes (subInfo) instead of raw IDs across items, monsters, quests, skills
-  assert.match(currentAdminJs, /title="Mã ID: \$\{id\}"/);
-  assert.match(currentAdminJs, /Cảnh giới:\s*\$\{record\.realmCode\}/);
+  assert.doesNotMatch(currentAdminJs, /title="Mã ID:/);
+  assert.match(currentAdminJs, /Cảnh giới:\s*\$\{adminName\("realm", record\.realmCode\)\}/);
 });
 
 test("CRUD View Detail & Universal Back Buttons across all admin studios and content collections", () => {
@@ -811,4 +811,30 @@ test("Map Editor performance cache (terrainDirty) and Monster Pack paging & inst
 
   // 5. Backend world list is lightweight without blocking event loop
   assert.match(beWorldService, /list:\s*\(\)\s*=>\s*world\.listAdminSummaries\(\)/);
+});
+
+test("AdminNames resolves codes to display names and falls back to the code", async () => {
+  const source = fs.readFileSync(path.join(publicDir, "admin", "admin-names.js"), "utf8");
+  const bodies = {
+    "/items": [{ id: "STONE_LINH_NHO", tenDo: "Hạ Phẩm Linh Thạch" }],
+    "/monsters": [{ id: "m1", code: "HOANG_SOI", name: "Hoang Sói", lootTableId: "loot_soi" }],
+    "/skills": [], "/realms": [{ code: "KHI_DONG", stt: 2, tenCanhGioi: "Khí Động" }], "/maps": [{ code: "binh_nguyen", tenMap: "Bình Nguyên" }],
+  };
+  const window = {};
+  require("node:vm").runInNewContext(source, {
+    window,
+    API: { BASE: "", PATHS: { data: { items: "/items", monsters: "/monsters", skills: "/skills", realms: "/realms" }, worlds: { list: "/maps" }, admin: { content: (name) => `/admin/${name}` } } },
+    fetch: async (url) => ({ ok: true, json: async () => bodies[url] }),
+    AdminAuth: { fetch: async () => ({ ok: false }) },
+  });
+  const names = window.AdminNames;
+  await names.load();
+  assert.equal(names.name("item", "STONE_LINH_NHO"), "Hạ Phẩm Linh Thạch");
+  assert.equal(names.name("realm", 2), "Khí Động");
+  assert.equal(names.name("map", "binh_nguyen"), "Bình Nguyên");
+  assert.equal(names.name("item", "KHONG_CO"), "KHONG_CO");
+  assert.equal(names.label("linhCan", "KIM"), "Kim");
+  assert.equal(names.lootTableName("loot_soi"), "Rớt của Hoang Sói");
+  assert.equal(names.lootTableName({ id: "x", entries: [{ itemId: "STONE_LINH_NHO" }] }), "Rớt Hạ Phẩm Linh Thạch");
+  assert.equal(names.lootTableName({ id: "x", name: "Bảng riêng" }), "Bảng riêng");
 });

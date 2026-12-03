@@ -724,6 +724,7 @@ function selectPortal(id) {
   $("portal-target-x").value = Number(portal.toX);
   $("portal-target-y").value = Number(portal.toY);
   $("portal-label").value = portal.tenMapDen || "";
+  fillRequiredQuestOptions(portal.requiredQuestId);
   $("portal-required-quest").value = portal.requiredQuestId || "";
   $("portal-locked-message").value = portal.lockedMessage || "";
   $("portal-two-way").checked = Boolean(portal.bidirectional || portal.reverseId);
@@ -745,7 +746,7 @@ function renderPortalList() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `portal-item${portal.id === editor.selectedPortalId ? " active" : ""}`;
-    button.textContent = `(${portal.x},${portal.y}) → ${target?.tenMap || portal.tenMapDen || portal.denMap}${portal.requiredQuestId ? ` · khóa: ${portal.requiredQuestId}` : ""}`;
+    button.textContent = `(${portal.x},${portal.y}) → ${target?.tenMap || portal.tenMapDen || portal.denMap}${portal.requiredQuestId ? ` · khóa: ${globalThis.AdminNames?.name("quest", portal.requiredQuestId) ?? portal.requiredQuestId}` : ""}`;
     button.addEventListener("click", () => selectPortal(portal.id));
     host.appendChild(button);
   }
@@ -1044,7 +1045,7 @@ function renderMonsterSelectOptions() {
     const id = String(m.code || m.id);
     const root = m.linhCan || "KIM";
     const typeLabel = m.type === "BOSS" ? " [BOSS]" : m.type === "ELITE" ? " [Tinh Anh]" : "";
-    const label = `[${root} · Lv.${m.level || 1}] ${m.name || id}${typeLabel} (${id})`;
+    const label = `[${globalThis.AdminNames?.label("linhCan", root) ?? root} · Lv.${m.level || 1}] ${m.name || id}${typeLabel}`;
     options.push(new Option(label, id));
   }
 
@@ -1061,7 +1062,7 @@ function renderMonsterSelectOptions() {
       if (found) {
         select.add(new Option(`${found.name || currentVal} · mẫu bãi quái`, currentVal), 1);
       } else {
-        select.add(new Option(`${currentVal} · mẫu bãi quái`, currentVal), 1);
+        select.add(new Option(`${globalThis.AdminNames?.name("monster", currentVal) ?? currentVal} · mẫu bãi quái`, currentVal), 1);
       }
     }
     select.value = currentVal;
@@ -1090,7 +1091,7 @@ function updateMonsterTemplateMeta() {
   const m = editor.monsterCatalog.find((item) => String(item.code || item.id) === val)
     || editor.monsters.find((item) => String(item.code || item.id) === val);
   if (!m) {
-    infoEl.textContent = `Mã quái: ${val}`;
+    infoEl.textContent = globalThis.AdminNames?.name("monster", val) ?? val;
     return;
   }
   infoEl.textContent = `${m.name} · Cấp ${m.level || 1} · Hệ ${m.linhCan || "KIM"} · HP: ${m.hp || m.maxHp || 90} · ATK: ${m.atk || 9} · DEF: ${m.def || 2}`;
@@ -1117,7 +1118,7 @@ function selectMonsterPack(packId) {
     const local = editor.monsters.find((item) => item.id === pack.templateId || item.code === pack.templateId)
       || editor.monsterCatalog.find((item) => item.id === pack.templateId || item.code === pack.templateId);
     if (local) select.add(new Option(`${local.name || pack.templateId} · mẫu bãi quái`, pack.templateId));
-    else select.add(new Option(`${pack.templateId} · mẫu bãi quái`, pack.templateId));
+    else select.add(new Option(`${globalThis.AdminNames?.name("monster", pack.templateId) ?? pack.templateId} · mẫu bãi quái`, pack.templateId));
   }
   select.value = pack.templateId;
   $("monster-pack-id").value = pack.packId;
@@ -1150,7 +1151,7 @@ function renderMonsterPackList() {
     button.type = "button";
     button.className = `portal-item${pack.packId === editor.selectedMonsterPackId ? " active" : ""}`;
     const kind = { ELITE: " · Tinh anh", BOSS: " · BOSS" }[String(monster?.type || "").toUpperCase()] || "";
-    button.textContent = `Lv${monster?.level ?? "?"} ${monster?.name || pack.templateId}${kind} ×${pack.count} · (${pack.centerX}, ${pack.centerY})`;
+    button.textContent = `Lv${monster?.level ?? "?"} ${monster?.name || (globalThis.AdminNames?.name("monster", pack.templateId) ?? pack.templateId)}${kind} ×${pack.count} · (${pack.centerX}, ${pack.centerY})`;
     button.addEventListener("click", () => selectMonsterPack(pack.packId));
     host.appendChild(button);
   }
@@ -1341,7 +1342,7 @@ async function refreshMapList(selected = "") {
   if (!response.ok) throw new Error(data.error || "Không tải được danh sách map");
   editor.knownMaps = new Set(data.map((map) => map.code));
   editor.mapCatalog = new Map(data.map((map) => [map.code, map]));
-  $("map-list").innerHTML = '<option value="">Map mới</option>' + data.map((map) => `<option value="${mapPackEscape(map.code)}">[${mapPackEscape(map.status)}] ${mapPackEscape(map.tenMap)} · ${Number(map.w) || 0}×${Number(map.h) || 0}</option>`).join("");
+  $("map-list").innerHTML = '<option value="">Map mới</option>' + data.map((map) => `<option value="${mapPackEscape(map.code)}">[${mapPackEscape(globalThis.AdminNames?.label("mapStatus", map.status) ?? map.status)}] ${mapPackEscape(map.tenMap)} · ${Number(map.w) || 0}×${Number(map.h) || 0}</option>`).join("");
   const queryMap = new URLSearchParams(window.location.search).get("map");
   $("map-list").value = selected || queryMap || "";
   refreshPortalTargets($("portal-target-map").value);
@@ -1386,8 +1387,8 @@ async function loadMap() {
   $("map-seed").value = world.seed || world.code;
   $("map-region").value = world.regionId || "ADMIN_PUBLISHED";
   $("map-tier").value = Number(world.tier || 0);
-  $("realm-min").value = Number(world.recommendedRealmMin || 1);
-  $("realm-max").value = Number(world.recommendedRealmMax || 13);
+  setRealmSelect("realm-min", Number(world.recommendedRealmMin || 1));
+  setRealmSelect("realm-max", Number(world.recommendedRealmMax || 13));
   $("map-tags").value = (world.tags || []).join(", ");
   $("rule-safe-zone").checked = Boolean(editor.rules.safeZone);
   $("rule-no-monsters").checked = Boolean(editor.rules.noMonsters);
@@ -1442,7 +1443,7 @@ function renderMapPackPreview() {
           : mapPackState.failedCodes.has(config.code)
             ? "Lưu lỗi · có thể thử lại"
             : "Sẽ tạo nháp";
-    return `<div class="map-pack-row" role="listitem"><span><b>${mapPackEscape(config.name)}</b><small>${mapPackEscape(config.code)} · ${mapPackEscape(config.biome)} · 320×240 · ${config.npcCount} NPC</small></span><i>${state}</i></div>`;
+    return `<div class="map-pack-row" role="listitem"><span><b>${mapPackEscape(config.name)}</b><small>${mapPackEscape(globalThis.AdminNames?.label("biome", config.biome) ?? config.biome)} · 320×240 · ${config.npcCount} NPC</small></span><i>${state}</i></div>`;
   }).join("");
   const base = `${mapPackState.configs.length} map · 3–8 NPC mỗi map · ${pendingCount} map mới${alreadyCount ? ` · ${alreadyCount} mã đã có` : ""}.`;
   $("map-pack-status").textContent = mapPackState.outcome || base;
@@ -1572,8 +1573,8 @@ function applySampleMapTemplate(config) {
   $("map-seed").value = config.seed;
   $("map-region").value = "SAMPLE_WORLD";
   $("map-tier").value = config.tier;
-  $("realm-min").value = config.realmMin;
-  $("realm-max").value = config.realmMax;
+  setRealmSelect("realm-min", config.realmMin);
+  setRealmSelect("realm-max", config.realmMax);
   $("map-tags").value = config.tags;
   $("rule-safe-zone").checked = Boolean(config.safeZone);
   $("rule-no-monsters").checked = Boolean(config.noMonsters);
@@ -1859,7 +1860,31 @@ async function initializeMapEditorData() {
     if (panel) panel.scrollIntoView({ block: "start" });
   }
 }
+// Cổng khóa theo nhiệm vụ: chọn theo tên; mã đang lưu mà không còn trong danh sách vẫn giữ để không mất khóa.
+function setRealmSelect(id, value) {
+  if (globalThis.AdminNames?.setRealm) globalThis.AdminNames.setRealm($(id), value);
+  else $(id).value = value;
+}
+
+function fillRequiredQuestOptions(selected = "") {
+  const select = $("portal-required-quest");
+  if (!select) return;
+  const options = [...(globalThis.AdminNames?.quests() || [])];
+  if (selected && !options.some(([id]) => id === selected)) options.push([selected, `${selected} (Hiện tại)`]);
+  const current = selected || select.value;
+  select.replaceChildren(new Option("-- Không khóa cổng --", ""), ...options.map(([id, title]) => new Option(title, id)));
+  select.value = current || "";
+}
+
+async function loadMapEditorNames() {
+  if (!globalThis.AdminNames) return;
+  await globalThis.AdminNames.load();
+  fillRequiredQuestOptions($("portal-required-quest")?.value);
+  renderPortalList();
+}
+
 function loadMapEditorAfterLogin() {
+  void loadMapEditorNames();
   void initializeMapEditorData().catch((error) => setStatus(`${error.message} · cần tài khoản GM/ADMIN`, "error"));
 }
 void AdminAuth.ready.then((authenticated) => { if (authenticated) loadMapEditorAfterLogin(); });

@@ -95,8 +95,8 @@
             <label>Tier <input id="map-tier" type="number" min="0" max="99" value="0" /></label>
           </div>
           <div class="field-pair">
-            <label>Cảnh giới từ <input id="realm-min" type="number" min="1" max="13" value="1" /></label>
-            <label>Đến <input id="realm-max" type="number" min="1" max="13" value="13" /></label>
+            <label>Cảnh giới từ <select id="realm-min" data-realm="stt"><option value="1">Luyện Thể</option></select></label>
+            <label>Đến <select id="realm-max" data-realm="stt" data-default="13"><option value="13">Đại Đế</option></select></label>
           </div>
           <label>Thẻ phân loại <input id="map-tags" placeholder="farm, sơn thủy, tân thủ" /></label>
           <div class="rule-grid">
@@ -199,7 +199,7 @@
             <label>Kiểu tương tác <select id="npc-type"><option value="dialog">Đối thoại</option><option value="shop">Cửa hàng</option><option value="chest">Rương</option></select></label>
             <label>Giới tính <select id="npc-gender"><option value="MALE">Nam</option><option value="FEMALE">Nữ</option></select></label>
           </div>
-          <label>Phân loại cửa hàng <select id="npc-shop-category" disabled><option value="ALL">Tổng hợp (ALL)</option><option value="EQUIPMENT">Tiệm Trang Bị (EQUIPMENT)</option><option value="ALCHEMY">Tiệm Đan Dược (ALCHEMY)</option></select></label>
+          <label>Phân loại cửa hàng <select id="npc-shop-category" disabled><option value="ALL">Tổng hợp</option><option value="EQUIPMENT">Tiệm Trang Bị</option><option value="ALCHEMY">Tiệm Đan Dược</option></select></label>
           <div class="field-pair">
             <label>X <input id="npc-x" type="number" min="0" required /></label>
             <label>Y <input id="npc-y" type="number" min="0" required /></label>
@@ -266,6 +266,7 @@
     <script src="/runtime-config.js"></script>
     <script src="/js/api.js?v=7"></script>
     <script src="/admin/admin-auth.js?v=2"></script>
-    <script src="/admin/map-editor.js?v=21"></script>
+    <script src="/admin/admin-names.js?v=2"></script>
+    <script src="/admin/map-editor.js?v=23"></script>
   </body>
 </html>

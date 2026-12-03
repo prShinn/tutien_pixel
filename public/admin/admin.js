@@ -39,9 +39,16 @@ function renderWorlds() {
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   host.innerHTML = state.worlds.map((world) => {
     const status = world.status === "PUBLISHED" ? "Published" : "Draft";
-    return `<a class="world-row" href="/admin/map-editor?map=${encodeURIComponent(world.code)}"><div><b>${escapeHtml(world.tenMap || world.code)}</b><small>${escapeHtml(world.code)} · ${world.w}×${world.h} · ${escapeHtml(world.regionId || "UNASSIGNED")}</small></div><small>${world.portalCount || 0} portal · ${world.monsterPackCount || 0} bãi</small><span class="badge ${world.status === "PUBLISHED" ? "" : "draft"}">${status}</span></a>`;
+    return `<a class="world-row" href="/admin/map-editor?map=${encodeURIComponent(world.code)}"><div><b>${escapeHtml(world.tenMap || world.code)}</b><small>${world.w}×${world.h} · ${escapeHtml(adminLabel("region", world.regionId || "UNASSIGNED"))}</small></div><small>${world.portalCount || 0} portal · ${world.monsterPackCount || 0} bãi</small><span class="badge ${world.status === "PUBLISHED" ? "" : "draft"}">${status}</span></a>`;
   }).join("");
 }
+
+// admin-names.js nạp trước file này; thiếu thì giữ nguyên mã.
+const adminLabel = (group, value) => globalThis.AdminNames?.label(group, value) ?? String(value ?? "");
+const adminName = (kind, code) => globalThis.AdminNames?.name(kind, code) ?? String(code ?? "");
+const adminLootName = (table) => globalThis.AdminNames?.lootTableName(table) || String(table?.id || table || "");
+const itemNames = (entries) => (entries || []).map((entry) => adminName("item", entry.itemId || entry.itemCode)).join(", ");
+const questCategoryText = (category) => adminLabel("questCategory", category || "side");
 
 const contentLabels = { quests: "Quest", npcs: "NPC theo map", items: "Kho vật phẩm", skills: "Skills", monsters: "Ngân hàng quái", alchemyRecipes: "Công thức Luyện Đan", lootTables: "Bảng rớt đồ", accounts: "Tài khoản & Nhân vật" };
 let activeCollection = null;
@@ -116,7 +123,7 @@ function renderVfxList() {
   $("vfx-skill-list").innerHTML = filtered.map((skill) => {
     const code = vfxCode(skill);
     const custom = Boolean(vfxState.profiles[code]);
-    return `<button class="vfx-skill-row ${code === vfxState.selectedCode ? "selected" : ""}" type="button" data-vfx-code="${vfxEscape(code)}"><span class="vfx-skill-root">${vfxEscape(vfxRoot(skill).slice(0, 2))}</span><span class="vfx-skill-copy"><b>${vfxEscape(vfxName(skill))}</b><small>${vfxEscape(code)} · ${vfxEscape(vfxRoot(skill))}</small></span><i class="vfx-row-status ${custom ? "custom" : ""}">${custom ? "Đã sửa" : "Mặc định"}</i></button>`;
+    return `<button class="vfx-skill-row ${code === vfxState.selectedCode ? "selected" : ""}" type="button" data-vfx-code="${vfxEscape(code)}"><span class="vfx-skill-root">${vfxEscape(adminLabel("linhCan", vfxRoot(skill)).slice(0, 2))}</span><span class="vfx-skill-copy"><b>${vfxEscape(vfxName(skill))}</b><small>${vfxEscape(adminLabel("linhCan", vfxRoot(skill)))}</small></span><i class="vfx-row-status ${custom ? "custom" : ""}">${custom ? "Đã sửa" : "Mặc định"}</i></button>`;
   }).join("") || '<div class="empty">Không tìm thấy skill phù hợp.</div>';
 }
 
@@ -217,8 +224,8 @@ async function openSkillVfx() {
       vfxState.profiles = savedProfiles.profiles && typeof savedProfiles.profiles === "object" ? savedProfiles.profiles : {};
       SkillVFX.customProfiles = vfxState.profiles;
       SkillVFX.saveCustomProfiles(vfxState.profiles);
-      $("vfx-skill-select").innerHTML = vfxState.skills.map((skill) => `<option value="${vfxEscape(vfxCode(skill))}">${vfxEscape(vfxName(skill))} · ${vfxEscape(vfxCode(skill))}</option>`).join("");
-      $("vfx-root").innerHTML = Object.keys(SkillVFX.palette).map((root) => `<option value="${vfxEscape(root)}">${vfxEscape(root)}</option>`).join("");
+      $("vfx-skill-select").innerHTML = vfxState.skills.map((skill) => `<option value="${vfxEscape(vfxCode(skill))}">${vfxEscape(vfxName(skill))} · ${vfxEscape(adminLabel("linhCan", vfxRoot(skill)))}</option>`).join("");
+      $("vfx-root").innerHTML = Object.keys(SkillVFX.palette).map((root) => `<option value="${vfxEscape(root)}">${vfxEscape(adminLabel("linhCan", root))}</option>`).join("");
       const forms = [...new Set(Object.values(SkillVFX.forms))].sort((a, b) => a.localeCompare(b));
       $("vfx-form").innerHTML = forms.map((form) => `<option value="${vfxEscape(form)}">${vfxEscape(SkillVFX.labels[form] || form)}</option>`).join("");
       if (!vfxState.skills.length) throw new Error("Danh mục skill chưa có dữ liệu.");
@@ -370,9 +377,9 @@ function renderSampleItemsPreview() {
     ["Vật phẩm khác", items.filter((item) => !item.slot).length],
   ];
   $("sample-items-preview").innerHTML = items.map((item) => {
-    const category = item.slot ? categories.find(([name]) => ({ Nón: "hat", Giáp: "armor", Quần: "pants", Giày: "boots" }[name]) === item.slot)?.[0] : item.type;
+    const category = item.slot ? categories.find(([name]) => ({ Nón: "hat", Giáp: "armor", Quần: "pants", Giày: "boots" }[name]) === item.slot)?.[0] : adminLabel("itemType", item.type);
     const state = existing.has(item.id) ? "Đã có" : "Sẽ thêm";
-    return `<div class="sample-item-row" role="listitem"><span><b>${AdminContentUtils.escapeHtml(item.name)}</b><small>${AdminContentUtils.escapeHtml(category)} · ${AdminContentUtils.escapeHtml(item.id)}</small></span><i class="${existing.has(item.id) ? "exists" : "new"}">${state}</i></div>`;
+    return `<div class="sample-item-row" role="listitem"><span><b>${AdminContentUtils.escapeHtml(item.name)}</b><small>${AdminContentUtils.escapeHtml(category)}</small></span><i class="${existing.has(item.id) ? "exists" : "new"}">${state}</i></div>`;
   }).join("");
   const storageState = contentState.persisted ? "MySQL sẵn sàng" : "Ghi MySQL đang khóa";
   $("sample-items-status").textContent = `${items.length} món · ${categories.map(([name, count]) => `${name} ${count}`).join(" · ")} · ${pending.length} món mới, ${duplicates} món đã có · ${storageState}.`;
@@ -481,21 +488,27 @@ function renderContent(collection, payload) {
     const rarityCode = String(record.rarity || "").toUpperCase();
     const shopBadge = collection === "items" && record.shopTab === "PREMIUM"
       ? " · Kỳ Trân Các"
-      : (collection === "items" && record.shopCategory ? ` · Tiệm: ${record.shopCategory}` : "");
+      : (collection === "items" && record.shopCategory ? ` · ${adminLabel("shop", record.shopCategory)}` : "");
     const state = collection === "items" && rarityCode
-      ? AdminContentUtils.escapeHtml(`${rarityCode} · iLv.${record.itemLevel ?? (Number(record.requiredRealmStt || 1) * 10)}${shopBadge}`)
+      ? AdminContentUtils.escapeHtml(`${adminLabel("rarity", rarityCode)} · iLv.${record.itemLevel ?? (Number(record.requiredRealmStt || 1) * 10)}${shopBadge}`)
       : collection === "accounts"
-        ? `<span class="badge ${record.status === "SUSPENDED" ? "badge-suspended" : "badge-active"}">${record.status === "SUSPENDED" ? "Đã khóa" : "Hoạt động"}</span> <span class="badge badge-role">${record.role || "PLAYER"}</span>`
+        ? `<span class="badge ${record.status === "SUSPENDED" ? "badge-suspended" : "badge-active"}">${record.status === "SUSPENDED" ? "Đã khóa" : "Hoạt động"}</span> <span class="badge badge-role">${adminLabel("role", record.role || "PLAYER")}</span>`
         : AdminContentUtils.escapeHtml(record.status || "Đang dùng");
+    const displayName = collection === "accounts"
+      ? (record.playerName
+          ? `${record.playerName} (Tài khoản: ${record.username || "—"})`
+          : `${record.username || id} (Chưa tạo nhân vật)`)
+      : (record.tenDo || record.name || record.title || (collection === "lootTables" ? adminLootName(record) : record.id));
+    const shownName = AdminContentUtils.escapeHtml(displayName);
     const canEditRecord = canEdit;
     const asset = pagedCollections.has(collection) ? adminImage(record.img) || adminImage(record.icon) : "";
     const preview = asset ? `<img class="content-record-preview" src="${asset}" alt="" loading="lazy" />` : "";
     let actions = `<div class="content-record-actions">`
-      + `<button class="vfx-button subtle" type="button" data-content-action="view" data-index="${recordIndex}" title="Xem chi tiết ${id}">👁 Xem</button>`;
+      + `<button class="vfx-button subtle" type="button" data-content-action="view" data-index="${recordIndex}" title="Xem chi tiết ${shownName}">👁 Xem</button>`;
     if (canEditRecord) {
       actions += (collection === "items" || collection === "monsters" || collection === "quests" || collection === "skills" ? `<button class="vfx-button primary" type="button" data-content-action="edit-studio" data-index="${recordIndex}">Sửa Studio</button>` : "")
-        + `<button class="vfx-button subtle" type="button" data-content-action="edit" data-index="${recordIndex}" aria-label="Sửa ${id}">${["items", "monsters", "quests", "skills"].includes(collection) ? "Sửa JSON" : "Sửa"}</button>`
-        + (collection === "items" || collection === "skills" || collection === "monsters" ? `<button class="vfx-button danger" type="button" data-content-action="delete" data-index="${recordIndex}" aria-label="Xóa ${id}">Xóa</button>` : "");
+        + `<button class="vfx-button subtle" type="button" data-content-action="edit" data-index="${recordIndex}" aria-label="Sửa ${shownName}">${["items", "monsters", "quests", "skills"].includes(collection) ? "Sửa JSON" : "Sửa"}</button>`
+        + (collection === "items" || collection === "skills" || collection === "monsters" ? `<button class="vfx-button danger" type="button" data-content-action="delete" data-index="${recordIndex}" aria-label="Xóa ${shownName}">Xóa</button>` : "");
     } else if (collection === "accounts") {
       const isSuspended = record.status === "SUSPENDED";
       if (record.playerId) {
@@ -508,28 +521,28 @@ function renderContent(collection, payload) {
       actions += `<span class="content-readonly">Chỉ xem</span>`;
     }
     actions += `</div>`;
-    const displayName = collection === "accounts"
-      ? (record.playerName
-          ? `${record.playerName} (Tài khoản: ${record.username || id})`
-          : `${record.username || id} (Chưa tạo nhân vật)`)
-      : (record.tenDo || record.name || record.title || record.id);
-    let subInfo = id;
+    let subInfo = "";
     if (collection === "accounts") {
       subInfo = record.realmCode
-        ? `Cảnh giới: ${record.realmCode}${record.realmStage ? " " + record.realmStage : ""} · Cấp ${record.level || 1} · Quyền: ${record.role || "PLAYER"}`
-        : `Tài khoản hệ thống · Quyền: ${record.role || "PLAYER"}`;
+        ? `Cảnh giới: ${adminName("realm", record.realmCode)}${record.realmStage ? " " + record.realmStage : ""} · Cấp ${record.level || 1} · Quyền: ${adminLabel("role", record.role || "PLAYER")}`
+        : `Tài khoản hệ thống · Quyền: ${adminLabel("role", record.role || "PLAYER")}`;
     } else if (collection === "monsters") {
-      subInfo = `Cấp ${record.level || 1} · Hệ ${record.linhCan || "KIM"} · [${record.type || "NORMAL"}] · HP: ${record.hp || record.maxHp || "—"}`;
+      subInfo = `Cấp ${record.level || 1} · Hệ ${adminLabel("linhCan", record.linhCan || "KIM")} · [${adminLabel("monsterType", record.type || "NORMAL")}] · HP: ${record.hp || record.maxHp || "—"}`;
     } else if (collection === "items") {
-      subInfo = `[${record.loai || record.type || "Vật phẩm"}] · iLvl ${record.itemLevel || 1} · Yêu cầu: ${record.requiredRealmStt || 1}`;
+      subInfo = `[${adminLabel("itemType", record.loai || record.type || "Vật phẩm")}] · iLvl ${record.itemLevel || 1} · Yêu cầu: ${record.requiredRealmStt || 1}`;
     } else if (collection === "quests") {
-      const cat = record.category === "main" ? "Chính Tuyến" : record.category === "daily" ? "Hàng Ngày" : "Phụ Tuyến";
-      subInfo = `[${cat}] · Khu vực: ${record.location || "Thế giới"} · Người giao: ${record.giver || "—"}`;
+      subInfo = `[${questCategoryText(record.category)}] · Khu vực: ${record.location || "Thế giới"} · Người giao: ${record.giver || "—"}`;
     } else if (collection === "skills") {
       const cat = record.category === "PASSIVE" ? "Nội tại" : "Chủ động";
-      subInfo = `[Hệ ${record.linhCan || "COMMON"}] · ${cat} · Tầng ${record.tier || 1}`;
+      subInfo = `[Hệ ${adminLabel("linhCan", record.linhCan || "COMMON")}] · ${cat} · Tầng ${record.tier || 1}`;
+    } else if (collection === "alchemyRecipes") {
+      subInfo = `Tạo ra: ${adminName("item", record.outputItemCode)} · ${adminLabel("alchemyCategory", record.category || "BASIC")}`;
+    } else if (collection === "lootTables") {
+      subInfo = itemNames(record.entries) || "Chưa có vật phẩm";
+    } else if (record.mapName || record.mapCode) {
+      subInfo = record.mapName || adminName("map", record.mapCode);
     }
-    return `<article class="content-record${pagedCollections.has(collection) ? " with-preview" : ""}" role="listitem">${preview || (pagedCollections.has(collection) ? '<span class="content-record-preview preview-placeholder" aria-hidden="true">—</span>' : "")}<div class="content-record-id"><b>${AdminContentUtils.escapeHtml(displayName)}</b><small class="content-record-code" title="Mã ID: ${id}">${AdminContentUtils.escapeHtml(subInfo)}</small><div class="content-record-fields">${values}</div></div><span class="table-status">${state}</span>${actions}</article>`;
+    return `<article class="content-record${pagedCollections.has(collection) ? " with-preview" : ""}" role="listitem">${preview || (pagedCollections.has(collection) ? '<span class="content-record-preview preview-placeholder" aria-hidden="true">—</span>' : "")}<div class="content-record-id"><b>${AdminContentUtils.escapeHtml(displayName)}</b><small class="content-record-code">${AdminContentUtils.escapeHtml(subInfo)}</small><div class="content-record-fields">${values}</div></div><span class="table-status">${state}</span>${actions}</article>`;
   }).join("");
   $("content-table").innerHTML = `${storageNote}<div class="content-record-list" role="list">${rows}</div>`;
   if (!$("sample-items-tool").hidden) renderSampleItemsPreview();
@@ -558,6 +571,7 @@ async function openContent(collection, { feedback = "" } = {}) {
   contentState.persisted = false;
   $("content-title").textContent = contentLabels[collection] || collection;
   $("content-meta").textContent = "Đang xác minh MySQL…";
+  const namesReady = globalThis.AdminNames?.load({ force: true });
   $("new-record").hidden = true;
   $("open-sample-items").hidden = true;
   $("open-sample-items").disabled = true;
@@ -578,6 +592,7 @@ async function openContent(collection, { feedback = "" } = {}) {
     const payload = params
       ? await fetchCatalog(collection, params)
       : await contentManager.list(collection);
+    if (namesReady) await namesReady;
     if (loadVersion !== contentState.loadVersion || collection !== activeCollection) return;
     const lastPage = payload.pagination ? Math.max(1, Math.ceil(payload.pagination.total / payload.pagination.limit)) : 1;
     if (params && contentState.page > lastPage) {
@@ -708,7 +723,7 @@ function openRecordDetailModal(collection, record, recordIndex) {
   currentDetailContext = { collection, record, recordIndex };
 
   const id = collection === "skills" ? (record.code || record.id) : (record.id ?? record.playerId ?? "");
-  const name = record.tenDo || record.name || record.title || record.playerName || record.username || id;
+  const name = record.tenDo || record.name || record.title || record.playerName || record.username || (collection === "lootTables" ? adminLootName(record) : id);
   const asset = adminImage(record.img) || adminImage(record.icon) || "";
 
   const eyebrowEl = document.getElementById("detail-eyebrow");
@@ -721,7 +736,7 @@ function openRecordDetailModal(collection, record, recordIndex) {
 
   if (eyebrowEl) eyebrowEl.textContent = (contentLabels[collection] || collection).toUpperCase() + " · CHI TIẾT BẢN GHI";
   if (titleEl) titleEl.textContent = name;
-  if (subEl) subEl.textContent = `Mã hệ thống: ${id}`;
+  if (subEl) subEl.textContent = contentLabels[collection] || collection;
 
   if (avatarEl) {
     if (asset) {
@@ -740,32 +755,30 @@ function openRecordDetailModal(collection, record, recordIndex) {
 
   if (collection === "monsters") {
     addCard("Tên quái vật", record.name, true);
-    addCard("Mã quái (Code)", record.code || record.id);
     addCard("Phân loại", record.type === "BOSS" ? "Boss (Thủ lĩnh)" : record.type === "ELITE" ? "Tinh anh" : "Quái thường");
-    addCard("Linh căn ngũ hành", record.linhCan || "KIM");
+    addCard("Linh căn ngũ hành", adminLabel("linhCan", record.linhCan || "KIM"));
     addCard("Cấp độ (Level)", record.level ?? 1);
     addCard("Máu tối đa (HP)", record.hp ?? record.maxHp ?? 90, true);
     addCard("Công lực (ATK)", record.atk ?? 9);
     addCard("Phòng thủ (DEF)", record.def ?? 2);
     addCard("Tốc độ di chuyển", record.speed ?? 1.25);
     addCard("Hồi sinh", `${Math.round(Number(record.respawnMs ?? 15000) / 1000)} giây`);
-    addCard("Bảng rớt đồ (Loot Table)", record.lootTableId || "Không rớt đồ");
+    addCard("Bảng rớt đồ", record.lootTableId ? adminLootName(record.lootTableId) : "Không rớt đồ");
   } else if (collection === "items") {
     addCard("Tên vật phẩm", record.tenDo || record.name, true);
-    addCard("Mã vật phẩm", record.maDo || record.code || record.id);
-    addCard("Loại vật phẩm", record.loai || record.type || "MATERIAL");
-    addCard("Phẩm chất", record.rarity || "NORMAL", true);
-    addCard("Cảnh giới yêu cầu", `Cảnh giới STT ${record.requiredRealmStt ?? 1}`);
+    addCard("Loại vật phẩm", adminLabel("itemType", record.loai || record.type || "MATERIAL"));
+    addCard("Phẩm chất", adminLabel("rarity", record.rarity || "NORMAL"), true);
+    addCard("Cảnh giới yêu cầu", adminName("realm", record.requiredRealmStt ?? 1));
     addCard("Cấp vật phẩm (iLvl)", record.itemLevel ?? 10);
-    addCard("Linh căn", record.linhCan || "Mọi hệ");
+    addCard("Linh căn", adminLabel("linhCan", record.linhCan) || "Mọi hệ");
     addCard("Tiền tệ", record.currency === "LINH_THACH" ? "Bạc" : "Xu");
-    addCard("Giá mua", record.giaMua ? `${record.giaMua} ${record.currency || "Xu"}` : "Không bán trong Shop");
+    addCard("Giá mua", record.giaMua ? `${record.giaMua} ${adminLabel("currency", record.currency || "XU")}` : "Không bán trong Shop");
     addCard("Giá bán lại", `${record.giaBan ?? 0} Xu`);
-    if (record.shopCategory) addCard("Tiệm NPC bán", record.shopCategory);
+    if (record.shopCategory) addCard("Tiệm NPC bán", adminLabel("shop", record.shopCategory));
     if (record.hasLuck) addCard("Dòng đặc biệt", "★ Có dòng May Mắn (+5% Crit, +15% Cường hóa)", true);
     const stats = record.stats || {};
-    if (record.slot) addCard("Vị trí trang bị", record.slot);
-    if (record.weaponKind) addCard("Chủng loại vũ khí", record.weaponKind);
+    if (record.slot) addCard("Vị trí trang bị", adminLabel("slot", record.slot));
+    if (record.weaponKind) addCard("Chủng loại vũ khí", adminLabel("weaponKind", record.weaponKind));
     if (stats.pAtk) addCard("Công Vật Lý (pAtk)", `+${stats.pAtk}`);
     if (stats.mAtk) addCard("Công Pháp Thuật (mAtk)", `+${stats.mAtk}`);
     if (stats.pDef) addCard("Thủ Vật Lý (pDef)", `+${stats.pDef}`);
@@ -786,8 +799,7 @@ function openRecordDetailModal(collection, record, recordIndex) {
     if (record.moTa) addCard("Mô tả", record.moTa, false, true);
   } else if (collection === "skills") {
     addCard("Tên kỹ năng", record.name, true);
-    addCard("Mã chiêu thức", record.code || record.id);
-    addCard("Hệ linh căn", record.linhCan || "COMMON");
+    addCard("Hệ linh căn", adminLabel("linhCan", record.linhCan || "COMMON"));
     addCard("Phân loại", record.category === "PASSIVE" ? "Bị động (Nội tại)" : "Chủ động (Chiêu thức)");
     addCard("Tầng kỹ năng", `Tầng ${record.tier ?? 1}`);
     addCard("Tiêu hao MP", record.mpCost ?? 0);
@@ -795,32 +807,42 @@ function openRecordDetailModal(collection, record, recordIndex) {
     addCard("Phạm vi xuất chiêu", `${record.range ?? 60} px`);
     addCard("Sát thương cơ bản", record.baseDamage ?? 0);
     addCard("Hệ số sát thương", `${record.damageScale ?? 1}x`);
-    if (record.effect) addCard("Hiệu ứng đặc biệt", record.effect);
+    if (record.effect) addCard("Hiệu ứng đặc biệt", adminLabel("effect", record.effect));
     if (record.description) addCard("Mô tả kỹ năng", record.description, false, true);
   } else if (collection === "quests") {
     addCard("Tên nhiệm vụ", record.title, true);
-    addCard("Mã nhiệm vụ", record.id);
-    addCard("Phân loại", record.category === "main" ? "Chính Tuyến" : record.category === "daily" ? "Hàng Ngày" : "Phụ Tuyến");
+    addCard("Phân loại", questCategoryText(record.category));
     addCard("NPC giao", record.giver || "—");
     addCard("Khu vực", record.location || "Thế giới");
-    addCard("Loại sự kiện", record.eventType || "monster_kill");
+    addCard("Loại sự kiện", adminLabel("eventType", record.eventType || "monster_kill"));
     addCard("Số lượng cần đạt", record.target ?? 1);
     addCard("Mục tiêu tóm tắt", record.objective || "—", false, true);
-    if (record.requiresQuestId) addCard("Nhiệm vụ tiên quyết", record.requiresQuestId);
+    if (record.requiresQuestId) addCard("Nhiệm vụ tiên quyết", adminName("quest", record.requiresQuestId));
     if (record.summary) addCard("Cốt truyện", record.summary, false, true);
     if (Array.isArray(record.rewards) && record.rewards.length) {
-      const rewardTxt = record.rewards.map(r => `${r.type}: ${r.amount || 1} ${r.itemId || r.label || ""}`).join(", ");
+      const rewardTxt = record.rewards.map(r => r.itemId ? `${adminName("item", r.itemId)} ×${r.amount || 1}` : r.label || `${r.amount || 1} ${adminLabel("reward", r.type)}`).join(", ");
       addCard("Phần thưởng", rewardTxt, true, true);
     }
   } else if (collection === "accounts") {
     addCard("Tên nhân vật", record.playerName || "Chưa tạo nhân vật", true);
     addCard("Tài khoản (Username)", record.username || "—");
-    addCard("Quyền hạn", record.role || "PLAYER");
-    addCard("Trạng thái", record.status || "ACTIVE");
-    if (record.playerId) addCard("ID Nhân vật", record.playerId);
-    if (record.realmCode) addCard("Cảnh giới", `${record.realmCode} ${record.realmStage || ""}`);
+    addCard("Quyền hạn", adminLabel("role", record.role || "PLAYER"));
+    addCard("Trạng thái", adminLabel("accountStatus", record.status || "ACTIVE"));
+    if (record.realmCode) addCard("Cảnh giới", `${adminName("realm", record.realmCode)} ${record.realmStage || ""}`);
     if (record.level) addCard("Cấp độ", `Level ${record.level}`);
     if (record.createdAt) addCard("Ngày tạo tài khoản", new Date(record.createdAt).toLocaleString("vi-VN"));
+  } else if (collection === "lootTables") {
+    addCard("Tên bảng rớt", adminLootName(record), true);
+    for (const entry of record.entries || []) {
+      addCard(adminName("item", entry.itemId || entry.itemCode), `${Math.round(Number(entry.chance || 0) * 100)}% · ${entry.min ?? 1}–${entry.max ?? entry.min ?? 1}`);
+    }
+  } else if (collection === "alchemyRecipes") {
+    addCard("Tên công thức", record.name, true);
+    addCard("Nhóm", adminLabel("alchemyCategory", record.category || "BASIC"));
+    addCard("Thành phẩm", adminName("item", record.outputItemCode));
+    if (record.upgradedItemCode) addCard("Đan đột biến", adminName("item", record.upgradedItemCode));
+    addCard("Tỷ lệ thành công", `${Math.round(Number(record.craftSuccessRate || 0) * 100)}%`);
+    addCard("Nguyên liệu", (record.ingredients || []).map((entry) => `${adminName("item", entry.itemCode || entry.itemId)} ×${entry.quantity ?? entry.amount ?? 1}`).join(", "), false, true);
   } else {
     for (const [k, v] of Object.entries(record)) {
       if (typeof v === "object") continue;
@@ -889,7 +911,7 @@ async function toggleAccountStatus(record) {
   const isSuspended = record.status === "SUSPENDED";
   const nextStatus = isSuspended ? "ACTIVE" : "SUSPENDED";
   const actionText = isSuspended ? "mở khóa tài khoản" : "khóa tài khoản";
-  if (!window.confirm(`Xác nhận ${actionText} cho “${record.username || record.id}”?`)) return;
+  if (!window.confirm(`Xác nhận ${actionText} cho “${record.username || record.playerName || "tài khoản này"}”?`)) return;
 
   try {
     const res = await fetch(`${API.BASE}/api/admin/accounts/${encodeURIComponent(record.id)}/status`, {

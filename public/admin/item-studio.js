@@ -686,7 +686,7 @@ const ItemStudio = (() => {
       save.disabled = saving || saved || (!img && !editingId);
       save.textContent = editingId ? "Lưu thay đổi vật phẩm" : "Lưu vào kho vật phẩm";
       if (modeBanner) modeBanner.hidden = !editingId;
-      if (modeLabel && editingId) modeLabel.textContent = `Đang chỉnh sửa: ${editingRecord?.tenDo || editingRecord?.name || editingId} (${editingId})`;
+      if (modeLabel && editingId) modeLabel.textContent = `Đang chỉnh sửa: ${editingRecord?.tenDo || editingRecord?.name || editingId}`;
     };
     const imageControl = mountImage(form, { onChange: (url) => { img = url; updateButton(); }, enableSparklePreview: true });
 
@@ -706,6 +706,7 @@ const ItemStudio = (() => {
       const el = fields.namedItem(key);
       if (!el) return;
       if (el.type === "checkbox") el.checked = Boolean(val);
+      else if (el.dataset?.realm && globalThis.AdminNames?.setRealm) globalThis.AdminNames.setRealm(el, val);
       else el.value = val ?? "";
     }
 
@@ -753,7 +754,7 @@ const ItemStudio = (() => {
       setField("tuViLinhCanVal", record.tuViLinhCanVal ?? 120);
       setField("bagSlots", record.bagSlots ?? 6);
       setField("xuAmount", record.xuAmount ?? 1000);
-      setField("realmCode", record.realmCode || "TRUC_CO");
+      setField("realmCode", record.realmCode || "KHI_DONG");
       setField("quality", record.quality || "HA_PHAM");
       setField("qualityLabel", record.qualityLabel || "Hạ phẩm");
       setField("breakthroughRate", record.breakthroughRate ?? 0.7);
@@ -895,7 +896,7 @@ const ItemStudio = (() => {
       } else if (type === "EXCHANGE_XU") {
         record.xuAmount = Math.max(1, number("xuAmount") || 1000);
       } else if (type === "BREAKTHROUGH_PILL") {
-        record.realmCode = value("realmCode").trim() || "TRUC_CO";
+        record.realmCode = value("realmCode").trim() || "KHI_DONG";
         record.quality = value("quality") || "HA";
         if (value("qualityLabel").trim()) record.qualityLabel = value("qualityLabel").trim();
         record.breakthroughRate = Math.max(0.01, Math.min(1, number("breakthroughRate") || 0.55));

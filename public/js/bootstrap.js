@@ -13,7 +13,7 @@
     { id: "game-data", src: "./js/gamedata.js?v=11", dependsOn: ["balance"] },
     { id: "network", src: "./js/net.js?v=21", dependsOn: ["socket-client", "api", "auto-loot"] },
     { id: "auth", src: "./js/auth.js?v=4", dependsOn: ["network"] },
-    { id: "world", src: "./js/world.js?v=12", dependsOn: ["network"] },
+    { id: "world", src: "./js/world.js?v=13", dependsOn: ["network"] },
     { id: "monster", src: "./js/monster.js?v=4", dependsOn: ["world"] },
     { id: "skills", src: "./js/skills.js?v=24", dependsOn: ["world", "network"] },
     { id: "combat", src: "./js/combat.js?v=8", dependsOn: ["world", "network"] },
@@ -26,9 +26,9 @@
     { id: "skill-vfx", src: "./js/skill-vfx.js?v=32", dependsOn: ["api", "visual-effects"] },
     { id: "ui", src: "./js/ui.js?v=27", dependsOn: ["render", "visual-effects", "item-fx"] },
     { id: "hub", src: "./js/hub.js?v=2", dependsOn: ["network", "ui"] },
-    { id: "quest", src: "./js/quest.js?v=6", dependsOn: ["network", "ui"] },
+    { id: "quest", src: "./js/quest.js?v=7", dependsOn: ["network", "ui"] },
     { id: "input", src: "./js/input.js?v=11", dependsOn: ["world", "network"] },
-    { id: "game-entry", src: "./js/game.js?v=20", dependsOn: ["socket-client", "api", "auto-loot", "visual-effects", "utils", "balance", "item-fx", "game-data", "network", "auth", "world", "monster", "skills", "combat", "cultivation", "inventory", "alchemy", "forge", "shop", "render", "skill-vfx", "ui", "hub", "quest", "input"] },
+    { id: "game-entry", src: "./js/game.js?v=21", dependsOn: ["socket-client", "api", "auto-loot", "visual-effects", "utils", "balance", "item-fx", "game-data", "network", "auth", "world", "monster", "skills", "combat", "cultivation", "inventory", "alchemy", "forge", "shop", "render", "skill-vfx", "ui", "hub", "quest", "input"] },
   ];
   const timeoutMs = 20000;
   const errorPanel = document.getElementById("client-boot-error");
