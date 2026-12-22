@@ -1,19 +1,19 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&family=Share+Tech+Mono&display=swap");
 :root {
-  --bg: #07070f;
-  --panel: #0d0d1a;
-  --panel2: #121220;
-  --border: #2a1e4a;
-  --border2: #3d2d6a;
-  --gold: #c8a84b;
-  --gold2: #e8c870;
-  --text: #c8bca0;
-  --text2: #7a7080;
-  --hp: #cc4444;
-  --mp: #4466cc;
-  --tu: #9944cc;
-  --green: #44aa66;
-  --red: #dd4444;
+  --bg: #233820;
+  --panel: #2b2117;
+  --panel2: #3e2f20;
+  --border: #6f5638;
+  --border2: #9a784c;
+  --gold: #f4d675;
+  --gold2: #ffe899;
+  --text: #f6ecd5;
+  --text2: #cbbba0;
+  --hp: #d9483b;
+  --mp: #3c82c4;
+  --tu: #68b861;
+  --green: #68b861;
+  --red: #d9483b;
 }
 * {
   margin: 0;
@@ -2058,13 +2058,13 @@ body {
 
 /* Pixel 2D interface: solid panels, square frames and sprite-sheet icons. */
 :root {
-  --pixel-ink: #100f17;
-  --pixel-panel: #211f2a;
-  --pixel-panel-light: #302b35;
-  --pixel-edge: #796b51;
-  --pixel-trim: #b69b60;
-  --pixel-paper: #e2d6b7;
-  --pixel-mint: #84c7ad;
+  --pixel-ink: #1a120b;
+  --pixel-panel: #2b2117;
+  --pixel-panel-light: #3e2f20;
+  --pixel-edge: #9a784c;
+  --pixel-trim: #f4d675;
+  --pixel-paper: #f6ecd5;
+  --pixel-mint: #7bcf6e;
 }
 .pixel-icon {
   display: inline-block;

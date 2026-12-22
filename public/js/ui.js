@@ -101,7 +101,7 @@ const UI = {
     const slots = {
       weapon: "icon-sword", hat: "icon-helmet", helmet: "icon-helmet",
       armor: "icon-armor", pants: "icon-unknown", boots: "icon-boots",
-      ring: "icon-ring", amulet: "icon-talisman", belt: "icon-unknown", gem: "icon-spirit-stone",
+      ring: "icon-ring", amulet: "icon-talisman", belt: "icon-unknown", gem: "icon-spirit-stone", mount: "icon-boots",
     };
     if (slots[slot]) return slots[slot];
     const type = String(item.type || item.loai || "").toUpperCase();
@@ -509,6 +509,7 @@ const UI = {
       { id: "slot-amulet", label: "Vòng", item: eq.amulet },
       { id: "slot-belt", label: "Đai", item: eq.belt || null },
       { id: "slot-gem", label: "Linh Thạch", item: eq.gem || null },
+      { id: "slot-mount", label: "Thú Cưỡi", item: eq.mount || null },
     ];
     for (const slot of slots) {
       const el = document.getElementById(slot.id);
@@ -559,7 +560,7 @@ const UI = {
   },
 
   itemTypeLabel(item) {
-    const slots = { weapon: "Vũ khí", armor: "Giáp", pants: "Quần", boots: "Giày", hat: "Mũ / Khăn", gloves: "Găng tay", ring: "Nhẫn", amulet: "Vòng", belt: "Đai", gem: "Linh thạch" };
+    const slots = { weapon: "Vũ khí", armor: "Giáp", pants: "Quần", boots: "Giày", hat: "Mũ / Khăn", gloves: "Găng tay", ring: "Nhẫn", amulet: "Vòng", belt: "Đai", gem: "Linh thạch", mount: "Thú cưỡi" };
     const type = item.type || item.loai;
     if (type === "EQUIPMENT") return `Trang bị · ${slots[item.slot] || item.slot || "Chưa xác định vị trí"}`;
     return {

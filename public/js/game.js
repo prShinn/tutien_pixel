@@ -152,7 +152,8 @@ function update(dt) {
         const dirY = dy / mag;
         const speedBuff = p.buffs?.buff_spd || p.buffs?.speed;
         const speedActive = speedBuff && (!speedBuff.expiresAt || speedBuff.expiresAt > Date.now()) ? Number(speedBuff.value || 0) : 0;
-        const speedBonus = Number(p.stats?.agi || 0) * 0.08;
+        const equipSpeed = Math.min(35, Math.max(0, Number(p.derivedStats?.spd || 0)) * 0.35);
+        const speedBonus = Number(p.stats?.agi || 0) * 0.08 + equipSpeed;
         const moveSpeed = (CFG.PLAYER_MOVE_SPEED + speedBonus) * (1 + Math.max(0, speedActive) / 100);
         const moveStep = moveSpeed * dt / 1000;
         const oldX = p.x;
@@ -591,13 +592,17 @@ function showScreen(name) {
   document.getElementById("screen-auth").classList.add("hidden");
   document.getElementById("screen-create").classList.add("hidden");
   document.getElementById("screen-game").style.display = "none";
-  if (name === "auth")
+  if (name === "auth") {
     document.getElementById("screen-auth").classList.remove("hidden");
-  else if (name === "create")
+    if (typeof WorldArt !== "undefined") WorldArt.attachMenuBackdrop?.(document.getElementById("auth-bg-canvas"));
+  } else if (name === "create") {
     document.getElementById("screen-create").classList.remove("hidden");
-  else if (name === "game")
+    if (typeof WorldArt !== "undefined") WorldArt.attachMenuBackdrop?.(document.getElementById("create-bg-canvas"));
+  } else if (name === "game") {
+    if (typeof WorldArt !== "undefined") WorldArt.stopMenuBackdrop?.();
     // Gameplay HUD is an absolute overlay, not the legacy three-column grid.
     document.getElementById("screen-game").style.display = "block";
+  }
 }
 
 // ════════════════════════════════════════════════════════════

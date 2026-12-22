@@ -77,8 +77,262 @@
   filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
 }
 
-.monster-studio-preview canvas[width="256"] {
-  width: min(100%, 256px);
+.monster-studio-preview canvas {
+  width: min(100%, 240px);
+  image-rendering: auto;
+}
+
+.monster-studio-preview canvas[width="256"],
+.monster-studio-preview canvas[width="512"] {
+  width: min(100%, 340px);
+}
+
+.monster-studio-dropzone {
+  padding: 10px 12px;
+  border: 1px dashed #4e6d57;
+  border-radius: 6px;
+  background: rgba(15, 25, 19, 0.7);
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.monster-studio-dropzone.is-dragover {
+  border-color: #9de286;
+  background: rgba(45, 86, 52, 0.35);
+}
+
+.monster-ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.monster-ocr-banner {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border: 1px solid #496c53;
+  border-radius: 4px;
+  background: rgba(34, 62, 43, 0.6);
+  color: #cff0c6;
+  font-size: 12px;
+}
+
+.monster-action-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.monster-action-tabs .vfx-button.active {
+  border-color: #93c478;
+  background: #334e37;
+  color: #f5efd1;
+}
+
+.monster-studio-preview.bg-meadow {
+  background:
+    radial-gradient(circle at 50% 60%, rgba(128, 198, 92, 0.25), rgba(32, 66, 30, 0.85) 75%),
+    repeating-linear-gradient(0deg, #335c2a 0 16px, #3b6731 16px 32px);
+}
+
+.monster-studio-preview.bg-dark {
+  background: radial-gradient(circle at 50% 50%, #1d2822 0%, #0d1310 75%);
+}
+
+.monster-studio-preview.bg-checker {
+  background: conic-gradient(#1b2a22 25%, #24352a 0 50%, #1b2a22 0 75%, #24352a 0) 0 0 / 16px 16px;
+}
+
+.monster-bank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 12px;
+  padding: 12px 0 4px;
+}
+
+.monster-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #2e4234;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(24, 38, 29, 0.94), rgba(16, 25, 19, 0.96));
+  box-shadow: 2px 2px 0 #0a100c;
+}
+
+.monster-card.tier-boss {
+  border-color: #7c4d3e;
+  box-shadow: 2px 2px 0 #1b0d0a;
+}
+
+.monster-card.tier-elite {
+  border-color: #6b5d36;
+}
+
+.monster-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.monster-thumb {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border: 1px solid #49664c;
+  border-radius: 6px;
+  background-color: #294526;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+.monster-thumb-sheet {
+  background-repeat: no-repeat;
+  background-size: 400% 400%;
+  background-position: 0% 0%;
+}
+
+.monster-card-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.monster-card-meta > b {
+  display: block;
+  color: #f3eed7;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monster-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.monster-tier-badge,
+.monster-root-badge,
+.monster-lvl-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.monster-tier-badge.tier-normal { background: #263d2d; color: #a7d59e; border: 1px solid #426447; }
+.monster-tier-badge.tier-elite { background: #3c321b; color: #f2d27c; border: 1px solid #756035; }
+.monster-tier-badge.tier-boss { background: #46221f; color: #ff9c8e; border: 1px solid #8a433d; }
+.monster-root-badge { background: #1c2e38; color: #9ad2eb; border: 1px solid #35586b; }
+.monster-lvl-badge { background: #1c2821; color: #cbd7c6; border: 1px solid #374a3e; }
+
+.monster-card-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(11, 18, 14, 0.72);
+  border: 1px solid rgba(126, 168, 134, 0.14);
+  font-size: 11px;
+  color: #9bb0a0;
+}
+
+.monster-card-stats span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monster-card-stats b {
+  color: #eef1df;
+  font-weight: 600;
+}
+
+.monster-card .content-record-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.monster-card .content-record-actions a.vfx-button,
+a.vfx-button:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.monster-loot-box {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #415d49;
+  border-radius: 6px;
+  background: rgba(13, 21, 16, 0.72);
+}
+
+.monster-loot-sub {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.monster-loot-tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid #324938;
+  border-radius: 4px;
+  background: rgba(10, 16, 12, 0.85);
+}
+
+.monster-loot-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid #3f5845;
+  border-radius: 4px;
+  background: #17251c;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.monster-loot-chip input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.monster-custom-loot-wrap {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.monster-custom-loot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.loot-share-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(98, 178, 126, 0.16);
+  border: 1px solid rgba(98, 178, 126, 0.35);
+  color: #bcebc8;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  min-width: 46px;
 }
 
 .content-pixel-art { min-width: 0; margin: 14px 0 0; padding: 12px; border: 1px solid var(--line); }

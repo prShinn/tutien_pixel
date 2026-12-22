@@ -4,12 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Vạn Cổ Đế Tôn</title>
-    <link rel="stylesheet" href="./css/style.css?v=12" />
-    <link rel="stylesheet" href="./css/game-hub.css?v=22" />
+    <link rel="stylesheet" href="./css/style.css?v=13" />
+    <link rel="stylesheet" href="./css/game-hub.css?v=23" />
   </head>
   <body>
     <!-- ══════════════════════════════════════ SCREEN: AUTH -->
     <div class="screen" id="screen-auth">
+      <canvas class="menu-bg-canvas" id="auth-bg-canvas" aria-hidden="true"></canvas>
       <div class="stars"></div>
       <div class="title-main">⚔ VẠN CỔ ĐẾ TÔN</div>
       <div class="title-sub">Nghịch thiên tu luyện · Vấn đỉnh Đại Đế</div>
@@ -90,6 +91,7 @@
 
     <!-- ══════════════════════════════════════ SCREEN: CREATE CHARACTER -->
     <div class="screen hidden" id="screen-create">
+      <canvas class="menu-bg-canvas" id="create-bg-canvas" aria-hidden="true"></canvas>
       <div class="stars"></div>
       <div class="title-main">✦ TẠO NHÂN VẬT</div>
       <div class="title-sub">
@@ -431,6 +433,7 @@
                 <div class="esl" id="slot-amulet"><div class="eicon"><span class="pixel-icon icon-talisman" aria-hidden="true"></span></div>Vòng</div>
                 <div class="esl" id="slot-belt"><div class="eicon"><span class="pixel-icon icon-armor" aria-hidden="true"></span></div>Đai</div>
                 <div class="esl" id="slot-gem"><div class="eicon"><span class="pixel-icon icon-talisman" aria-hidden="true"></span></div>Linh Thạch</div>
+                <div class="esl" id="slot-mount"><div class="eicon"><span class="pixel-icon icon-boots" aria-hidden="true"></span></div>Thú Cưỡi</div>
               </div>
               <div class="phead" id="inv-head">TÚI ĐỒ (0/40)</div>
               <div class="inventory-toolbar">
@@ -723,12 +726,12 @@
     </div>
 
     <!-- Màn hình chờ nạp bản đồ -->
-    <div id="loading-screen" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.9); z-index:10000; flex-direction:column; align-items:center; justify-content:center; color:#fff; font-family:monospace;">
-      <div style="font-size:20px; margin-bottom:20px; color:#ffd700; letter-spacing:4px; text-shadow:0 0 10px rgba(255,215,0,0.5);">ĐANG KẾT NỐI THIÊN ĐỊA...</div>
-      <div style="width:240px; height:2px; background:#333; position:relative; overflow:hidden;">
-        <div style="position:absolute; inset:0; background:#ffd700; animation: loading-bar 2s infinite ease-in-out;"></div>
+    <div id="loading-screen" style="display:none; position:fixed; inset:0; background:#1f2d1b; z-index:10000; flex-direction:column; align-items:center; justify-content:center; color:#f6ecd5; font-family:monospace;">
+      <div style="font-size:20px; margin-bottom:20px; color:#f4d675; letter-spacing:4px; text-shadow:2px 2px 0 #1a120b;">ĐANG KẾT NỐI THIÊN ĐỊA...</div>
+      <div style="width:240px; height:8px; background:#1a120b; border:2px solid #9a784c; position:relative; overflow:hidden;">
+        <div style="position:absolute; inset:0; background:#f4d675; animation: loading-bar 2s infinite ease-in-out;"></div>
       </div>
-      <div style="margin-top:20px; font-size:11px; opacity:0.6; font-style:italic;">Đang nạp dữ liệu thế giới, đạo hữu vui lòng đợi trong giây lát...</div>
+      <div style="margin-top:20px; font-size:11px; color:#cbbba0; font-style:italic;">Đang nạp dữ liệu thế giới, đạo hữu vui lòng đợi trong giây lát...</div>
       <style>
         @keyframes loading-bar {
           0% { transform: translateX(-100%); }
@@ -745,6 +748,6 @@
         <button type="button" onclick="window.location.reload()">Tải lại game</button>
       </section>
     </div>
-    <script src="./js/bootstrap.js?v=72"></script>
+    <script src="./js/bootstrap.js?v=74"></script>
   </body>
 </html>

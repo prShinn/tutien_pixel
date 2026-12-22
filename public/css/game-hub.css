@@ -1,13 +1,15 @@
 /* Main gameplay HUD: pixel 2D, readable at a glance, and safe on touch screens. */
 :root {
-  --hub-ink: #100f17;
-  --hub-panel: #211f2a;
-  --hub-raised: #302b35;
-  --hub-trim: #796b51;
-  --hub-gold: #e2c77d;
-  --hub-paper: #eee4cc;
-  --hub-muted: #c0b8a8;
-  --hub-mint: #84c7ad;
+  --hub-ink: #1a120b;
+  --hub-panel: #2b2117;
+  --hub-raised: #3e2f20;
+  --hub-trim: #9a784c;
+  --hub-gold: #f4d675;
+  --hub-paper: #f6ecd5;
+  --hub-muted: #cbbba0;
+  --hub-mint: #7bcf6e;
+  --hub-crimson: #d9483b;
+  --hub-azure: #3c82c4;
 }
 
 #tip {
@@ -3805,4 +3807,551 @@
 .shop-col .si-effects {
   margin-top: 3px;
   line-height: 1.4;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PIXEL VILLAGE RPG THEME — đồng bộ toàn bộ màn hình, HUD & modal theo
+   phong cách làng cỏ xanh ngọc / gỗ khắc ấm / viền vàng cổ điển (không blur).
+   Tối ưu cấu hình thấp: bỏ backdrop-filter, dùng bóng đổ pixel sắc nét.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Màn hình Auth & Tạo nhân vật ────────────────────────────────────────── */
+.menu-bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  display: block;
+}
+
+#screen-auth,
+#screen-create {
+  background: #2e5e2c;
+}
+
+#screen-auth > *:not(.menu-bg-canvas),
+#screen-create > *:not(.menu-bg-canvas) {
+  position: relative;
+  z-index: 2;
+}
+
+#screen-auth .stars,
+#screen-create .stars {
+  display: none;
+}
+
+#screen-auth .title-main,
+#screen-create .title-main {
+  color: #ffe885;
+  text-shadow:
+    3px 3px 0 #1a120b,
+    -1px -1px 0 #1a120b,
+    1px -1px 0 #1a120b,
+    -1px 1px 0 #1a120b,
+    0 5px 0 rgba(26, 18, 11, 0.55);
+}
+
+#screen-auth .title-sub,
+#screen-create .title-sub {
+  color: #f6ecd5;
+  text-shadow: 2px 2px 0 #1a120b;
+  font-weight: 700;
+}
+
+#screen-auth .card,
+#screen-create .creation-card {
+  background: #2b2117 !important;
+  border: 3px solid #9a784c !important;
+  border-radius: 0 !important;
+  box-shadow: 5px 5px 0 #1a120b, inset 2px 2px 0 #4d3b27, inset -2px -2px 0 #1c150f !important;
+  color: var(--hub-paper);
+}
+
+#screen-auth .card::before,
+#screen-create .creation-card::before {
+  background: linear-gradient(90deg, transparent, #f4d675, transparent);
+}
+
+.auth-tabs {
+  border-bottom: 2px solid #5c462e;
+}
+
+.auth-tab {
+  color: var(--hub-muted);
+}
+
+.auth-tab.active {
+  color: var(--hub-gold);
+  border-bottom-color: var(--hub-gold);
+  background: rgba(244, 214, 117, 0.08);
+}
+
+.inp,
+#chat-inp,
+.modal-box input,
+.modal-box select,
+.alchemy-search {
+  background: #1c150f !important;
+  border: 2px solid #7a5f3c !important;
+  border-radius: 0 !important;
+  color: var(--hub-paper) !important;
+  box-shadow: inset 2px 2px 0 #120c08 !important;
+}
+
+.inp:focus,
+#chat-inp:focus,
+.modal-box input:focus,
+.modal-box select:focus,
+.alchemy-search:focus {
+  border-color: var(--hub-gold) !important;
+  outline: none;
+}
+
+.big-btn,
+#screen-create .creation-card .big-btn {
+  background: #3e6b32 !important;
+  border: 2px solid #f4d675 !important;
+  border-radius: 0 !important;
+  color: #fff6d6 !important;
+  box-shadow: 3px 3px 0 #1a120b, inset 2px 2px 0 #5f944a !important;
+  text-shadow: 1px 1px 0 #1a120b;
+  font-weight: 700;
+}
+
+.big-btn:hover,
+#screen-create .creation-card .big-btn:hover {
+  background: #4e823f !important;
+  filter: none;
+  transform: translateY(-1px);
+  box-shadow: 4px 4px 0 #1a120b, inset 2px 2px 0 #76b05c !important;
+}
+
+.big-btn:active,
+#screen-create .creation-card .big-btn:active {
+  transform: translateY(1px);
+  box-shadow: 1px 1px 0 #1a120b !important;
+}
+
+.sbtn {
+  background: #3e2f20;
+  border: 2px solid #8a6b42;
+  border-radius: 0;
+  color: var(--hub-paper);
+  box-shadow: 2px 2px 0 #1a120b, inset 1px 1px 0 #57432e;
+}
+
+.sbtn:hover:not(:disabled) {
+  background: #4f3c28;
+  border-color: var(--hub-gold);
+  color: #fff7dc;
+}
+
+.gender-choice,
+.spirit-box,
+.stat-row {
+  background: #201811 !important;
+  border: 2px solid #6e5536 !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 #1a120b !important;
+}
+
+.gender-choice.active,
+.profession-picker .sbtn.active {
+  background: #32542b !important;
+  border-color: var(--hub-gold) !important;
+  color: #fff6d6 !important;
+  box-shadow: inset 2px 2px 0 #4d7e42, 2px 2px 0 #1a120b !important;
+}
+
+.gender-preview {
+  background: #2a4a24 !important;
+  border: 2px solid #9a784c !important;
+  border-radius: 0 !important;
+  box-shadow: inset 2px 2px 0 #3f6e36, 2px 2px 0 #1a120b !important;
+}
+
+.gender-preview-portrait {
+  background: radial-gradient(circle at 50% 72%, #4a9644 0%, #2f692c 68%, #204a20 100%) !important;
+  border: 2px solid var(--hub-gold) !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 #1a120b !important;
+}
+
+.animation-pills span {
+  background: #2b2117;
+  border: 1px solid #9a784c;
+  border-radius: 0;
+  color: #f4d675;
+}
+
+.adj-btn {
+  background: #3e2f20;
+  border: 2px solid #8a6b42;
+  color: var(--hub-gold);
+}
+
+.adj-btn:hover {
+  border-color: var(--hub-gold);
+  background: #4f3c28;
+}
+
+/* ── Boot Error & Loading ────────────────────────────────────────────────── */
+#client-boot-error {
+  background: rgba(24, 36, 20, 0.92);
+}
+
+.client-boot-error-card {
+  background: #2b2117 !important;
+  border: 3px solid #9a784c !important;
+  border-radius: 0 !important;
+  box-shadow: 4px 4px 0 #1a120b !important;
+  color: var(--hub-paper) !important;
+}
+
+/* ── HUD Gameplay (gỗ khắc ấm, sắc nét, bỏ blur nặng máy) ────────────────── */
+#canvas-area {
+  background: #2e662d !important;
+}
+
+#map-name-overlay {
+  color: #ffe885;
+  text-shadow: 2px 2px 0 #1a120b, -1px -1px 0 #1a120b, 1px -1px 0 #1a120b, -1px 1px 0 #1a120b;
+}
+
+#kpah-hud-topleft,
+#kpah-hud-topright,
+#map-widget,
+#target-hud .target-hud-box,
+#quest-tracker,
+#kpah-chat-log,
+#kpah-hud-bottomright .kpah-skill-ring {
+  border: 2px solid #9a784c !important;
+  border-radius: 0 !important;
+  background: rgba(43, 33, 23, 0.94) !important;
+  box-shadow: 3px 3px 0 #1a120b, inset 2px 2px 0 #4d3b27, inset -1px -1px 0 #1d150e !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--hub-paper);
+}
+
+#kpah-chat-log.idle-faded {
+  background: rgba(26, 18, 11, 0.24) !important;
+  border-color: rgba(154, 120, 76, 0.22) !important;
+  box-shadow: none !important;
+}
+
+#kpah-chat-log.idle-faded #log-area {
+  opacity: 0.45;
+}
+
+#kpah-chat-log:hover,
+#kpah-chat-log:focus-within {
+  background: rgba(43, 33, 23, 0.96) !important;
+  border-color: #f4d675 !important;
+}
+
+.hud-avatar {
+  background: radial-gradient(circle at 50% 70%, #4b9944 0%, #2b6129 75%) !important;
+  border: 2px solid #f4d675 !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 #1a120b !important;
+}
+
+.hud-realm {
+  background: #2c4a26 !important;
+  border: 1px solid #68b861 !important;
+  border-radius: 0 !important;
+  color: #b7f0ad !important;
+}
+
+.hud-bar-wrap,
+.target-hp-wrap {
+  border-radius: 0 !important;
+  background: #1a120b !important;
+  border: 1px solid #59432b !important;
+}
+
+.hud-bar-bg,
+.hud-bar-fill,
+.target-hp-fill {
+  border-radius: 0 !important;
+  border: 0 !important;
+}
+
+.bar-hp,
+.target-hp-fill {
+  background: #d9483b !important;
+}
+
+.bar-mp {
+  background: #3c82c4 !important;
+}
+
+.bar-tu {
+  background: #68b861 !important;
+}
+
+.pk-toggle {
+  border-radius: 0;
+  border: 2px solid #68b861;
+  background: #243b20;
+  color: #c6f5be;
+  box-shadow: 2px 2px 0 #1a120b;
+}
+
+.pk-toggle[data-mode="TAN_SAT"] {
+  border-color: #ff6e5e;
+  background: #4f1d17;
+  color: #ffd0c9;
+  box-shadow: 2px 2px 0 #1a120b;
+}
+
+#mini-map {
+  border: 2px solid #1a120b !important;
+  border-radius: 0 !important;
+  background: #2b5c28 !important;
+  image-rendering: pixelated;
+}
+
+.map-help-btn {
+  border-radius: 0;
+  border: 1px solid #9a784c;
+  background: #3e2f20;
+  color: #f4d675;
+}
+
+.map-dot.player {
+  background: #f6e96b;
+  border: 1px solid #1a120b;
+}
+
+.kpah-btn,
+.hud-setting-btn,
+#btn-hud-layout,
+.quest-tracker button,
+.target-action-btn,
+.target-close-btn {
+  background: #3e2f20 !important;
+  border: 2px solid #8a6b42 !important;
+  border-radius: 0 !important;
+  color: #f6ecd5 !important;
+  box-shadow: 2px 2px 0 #1a120b, inset 1px 1px 0 #57432e !important;
+}
+
+.kpah-btn:hover,
+.hud-setting-btn:hover,
+#btn-hud-layout:hover,
+.quest-tracker button:hover,
+.target-action-btn:hover,
+.target-close-btn:hover {
+  background: #523e29 !important;
+  border-color: #f4d675 !important;
+  color: #fff7dc !important;
+}
+
+#btn-auto.active,
+.hud-setting-btn.active {
+  background: #2e5227 !important;
+  border-color: #7bcf6e !important;
+  color: #dcffd4 !important;
+}
+
+#btn-mount-visual.active {
+  background: #4e3b1f !important;
+  border-color: #f4d675 !important;
+  color: #fff1b8 !important;
+}
+
+.hud-settings {
+  background: #2b2117 !important;
+  border: 2px solid #9a784c !important;
+  border-radius: 0 !important;
+  box-shadow: 3px 3px 0 #1a120b !important;
+}
+
+.quest-tracker-go {
+  background: #32542b !important;
+  border: 2px solid #7bcf6e !important;
+  border-radius: 0 !important;
+  color: #e2ffd9 !important;
+}
+
+#kpah-hud-bottomright .sk-main {
+  background: #5e2c22 !important;
+  border: 2px solid #f4d675 !important;
+  border-radius: 0 !important;
+  box-shadow: 2px 2px 0 #1a120b, inset 1px 1px 0 #8a4434 !important;
+}
+
+#kpah-hud-bottomright .sk-sub {
+  border-radius: 0 !important;
+  border: 2px solid color-mix(in srgb, var(--skill-accent) 72%, #9a784c) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--skill-accent-dark) 82%, #2b2117), #1e1610) !important;
+  box-shadow: 2px 2px 0 #1a120b, inset 1px 1px 0 rgba(255, 244, 210, 0.14) !important;
+}
+
+#kpah-hud-bottomright .skbar-key {
+  background: #1a120b !important;
+  border: 1px solid #9a784c !important;
+  border-radius: 0 !important;
+  color: #f4d675 !important;
+}
+
+/* ── Toàn bộ Modal & Tooltip (không blur, gỗ khắc ấm + vàng cổ) ─────────── */
+.kpah-modal,
+.continent-modal,
+#shop-modal,
+#alchemy-modal,
+#forge-modal,
+#breakthrough-modal,
+#dialog-modal,
+#profession-modal {
+  background: rgba(16, 22, 13, 0.72) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.kpah-modal-box,
+.modal-box,
+.quest-modal-box,
+.continent-box,
+.profession-modal-box,
+.game-dialog,
+#tip,
+#skill-tip {
+  background: #2b2117 !important;
+  border: 3px solid #9a784c !important;
+  border-radius: 0 !important;
+  box-shadow: 4px 4px 0 #1a120b, inset 2px 2px 0 #4d3b27 !important;
+  color: var(--hub-paper) !important;
+}
+
+.kpah-modal-header,
+.modal-header,
+.quest-header,
+.continent-head,
+.game-dialog-title {
+  background: #3e2f20 !important;
+  border-bottom: 2px solid #9a784c !important;
+  border-radius: 0 !important;
+  color: #ffe885 !important;
+  text-shadow: 1px 1px 0 #1a120b;
+}
+
+.kpah-close-btn,
+.modal-close-btn {
+  background: #542d22 !important;
+  border: 2px solid #9a784c !important;
+  border-radius: 0 !important;
+  color: #ffe6cf !important;
+  box-shadow: 2px 2px 0 #1a120b !important;
+}
+
+.kpah-close-btn:hover,
+.modal-close-btn:hover {
+  background: #70392a !important;
+  border-color: #f4d675 !important;
+}
+
+.phead {
+  background: #36281c !important;
+  border-bottom: 1px solid #8a6b42 !important;
+  color: #f4d675 !important;
+}
+
+.character-identity {
+  background: #263d22 !important;
+  border: 2px solid #8a6b42 !important;
+  border-radius: 0 !important;
+}
+
+.character-portrait {
+  background: radial-gradient(circle at 50% 70%, #4b9944 0%, #2b6129 75%) !important;
+  border: 2px solid #f4d675 !important;
+  border-radius: 0 !important;
+}
+
+.esl,
+.isl,
+.item-detail,
+.quest-card,
+.quest-meta-block,
+.quest-reward,
+.shop-item,
+.forge-stats-card,
+.forge-exl-box,
+.forge-logs-box,
+.forge-rate-bar,
+.forge-mat-pill,
+.forge-protect-row,
+.alchemy-detail > .alchemy-ing-row,
+.alchemy-rates,
+.hub-card,
+.continent-region,
+.continent-map,
+.game-dialog-list {
+  background: #1f1711 !important;
+  border-color: #6f5638 !important;
+  border-radius: 0 !important;
+}
+
+.quest-card.is-selected,
+.alchemy-row.active,
+.forge-row.active,
+.hub-tabs [aria-selected="true"],
+.quest-filter [aria-selected="true"] {
+  background: #32542b !important;
+  border-color: #f4d675 !important;
+  color: #fff6d6 !important;
+}
+
+.quest-progress-track {
+  background: #1a120b !important;
+  border: 2px solid #6f5638 !important;
+}
+
+.quest-progress-fill,
+.quest-tracker-progress span {
+  background: #68b861 !important;
+}
+
+.game-dialog-actions .game-dialog-accept {
+  background: #3e6b32 !important;
+  border-color: #f4d675 !important;
+  color: #fff6d6 !important;
+}
+
+.quick-sell-panel {
+  border: 2px dashed #f4d675 !important;
+  background: rgba(244, 214, 117, 0.09) !important;
+}
+
+/* Giữ viền/ánh sáng phẩm chất & cường hóa nổi trên nền gỗ ấm */
+.fx-slot {
+  border-color: var(--fx-color, #6f5638) !important;
+}
+
+/* Responsive an toàn trên 375 / 768 / 1024 / 1440px */
+@media (max-width: 760px) {
+  #screen-auth .card {
+    width: min(360px, calc(100vw - 24px)) !important;
+    padding: 18px 16px;
+  }
+  #kpah-hud-topright {
+    right: calc(8px + env(safe-area-inset-right));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-bg-canvas {
+    image-rendering: pixelated;
+  }
+  .big-btn,
+  .sbtn,
+  .kpah-btn {
+    transition: none !important;
+  }
 }

@@ -57,7 +57,7 @@ const pagedCollections = new Set(["items", "monsters", "skills", "accounts", "qu
 const pixelArtCollections = new Set(["items", "skills", "monsters"]);
 const catalogPageSize = 24;
 let contentSearchTimer;
-const contentState = { page: 1, records: [], query: "", itemType: "", rarity: "", busy: false, editingId: null, loadVersion: 0, demo: false, persisted: false, sampleItems: null };
+const contentState = { page: 1, records: [], query: "", itemType: "", rarity: "", monsterType: "", monsterRoot: "", busy: false, editingId: null, loadVersion: 0, demo: false, persisted: false, sampleItems: null };
 const vfxState = { skills: [], selectedCode: "", profiles: {}, loaded: false, authorized: false, saving: false, previewStarted: performance.now(), previewActive: false };
 
 window.showToast = function (message, type = "success", title = "") {
@@ -460,6 +460,9 @@ function renderContent(collection, payload) {
   $("open-item-studio").disabled = contentState.busy || !contentState.persisted;
   $("item-type-filter").hidden = collection !== "items";
   $("item-rarity-filter").hidden = collection !== "items";
+  $("monster-type-filter").hidden = collection !== "monsters";
+  $("monster-linhcan-filter").hidden = collection !== "monsters";
+  $("open-monster-map").hidden = collection !== "monsters";
   $("open-monster-studio").hidden = collection !== "monsters";
   $("open-monster-studio").disabled = contentState.busy || !contentState.persisted;
   if (collection !== "items") {
@@ -471,13 +474,76 @@ function renderContent(collection, payload) {
     : "";
   const pagination = contentState.pagination = payload.pagination ?? null;
   renderContentPager();
-  const visibleRecords = pagination ? contentState.records : AdminContentUtils.filterRecords(contentState.records, contentState.query);
+  let visibleRecords = pagination ? contentState.records : AdminContentUtils.filterRecords(contentState.records, contentState.query);
+  if (collection === "monsters") {
+    if (contentState.monsterType) {
+      visibleRecords = visibleRecords.filter((m) => String(m?.type || "NORMAL").toUpperCase() === contentState.monsterType);
+    }
+    if (contentState.monsterRoot) {
+      visibleRecords = visibleRecords.filter((m) => String(m?.linhCan || "").toUpperCase() === contentState.monsterRoot);
+    }
+  }
   if (!visibleRecords.length) {
-    const emptyMessage = (contentState.query.trim() || contentState.itemType || contentState.rarity || contentState.records.length)
+    const emptyMessage = (contentState.query.trim() || contentState.itemType || contentState.rarity || contentState.monsterType || contentState.monsterRoot || contentState.records.length)
       ? "Không tìm thấy bản ghi phù hợp."
       : "Collection chưa có bản ghi.";
     $("content-table").innerHTML = `${storageNote}<div class="empty">${AdminContentUtils.escapeHtml(emptyMessage)}</div>`;
     if (!$("sample-items-tool").hidden) renderSampleItemsPreview();
+    return;
+  }
+  if (collection === "monsters") {
+    const monsterCards = visibleRecords.map((record) => {
+      const recordIndex = contentState.records.indexOf(record);
+      const id = String(record.code || record.id || "");
+      const name = String(record.name || id || "Quái vật");
+      const mType = String(record.type || "NORMAL").toUpperCase();
+      const root = String(record.linhCan || "KIM").toUpperCase();
+      const typeLabel = mType === "BOSS" ? "Boss" : mType === "ELITE" ? "Tinh anh" : "Thường";
+      const asset = adminImage(record.img) || adminImage(record.icon);
+      const isGridSheet = record.animation?.kind === "grid";
+      const thumbHtml = asset
+        ? (isGridSheet
+            ? `<div class="monster-thumb monster-thumb-sheet" style="background-image:url('${asset}')" aria-hidden="true"></div>`
+            : `<img class="monster-thumb" src="${asset}" alt="" loading="lazy" />`)
+        : `<div class="monster-thumb preview-placeholder" aria-hidden="true">🐺</div>`;
+      const hp = record.hp ?? record.maxHp ?? 90;
+      const respawnSec = Math.round(Number(record.respawnMs ?? 15000) / 1000);
+      const tableIds = Array.isArray(record.lootTableIds) && record.lootTableIds.length
+        ? record.lootTableIds
+        : (record.lootTableId ? [record.lootTableId] : []);
+      const lootText = tableIds.length ? tableIds.map((tid) => adminLootName(tid)).join(" + ") : "Không rớt đồ";
+      const dropRuleText = tableIds.length
+        ? `${record.minDrops ?? 1}–${record.maxDrops ?? (mType === "BOSS" ? 4 : mType === "ELITE" ? 2 : 1)} món (${Math.round(Number(record.dropChance ?? (mType === "BOSS" ? 1 : mType === "ELITE" ? 0.75 : 0.45)) * 100)}%)`
+        : "—";
+      const mapHref = `/admin/map-editor?monster=${encodeURIComponent(id)}`;
+      const actionsHtml = `<div class="content-record-actions">`
+        + `<button class="vfx-button subtle" type="button" data-content-action="view" data-index="${recordIndex}">👁 Xem</button>`
+        + (canEdit
+            ? `<button class="vfx-button primary" type="button" data-content-action="edit-studio" data-index="${recordIndex}">🎨 Sửa Studio</button>`
+              + `<a class="vfx-button subtle" href="${mapHref}">🗺 Đặt Map</a>`
+              + `<button class="vfx-button subtle" type="button" data-content-action="edit" data-index="${recordIndex}">⚙ JSON</button>`
+              + `<button class="vfx-button danger" type="button" data-content-action="delete" data-index="${recordIndex}">Xóa</button>`
+            : `<span class="content-readonly">Chỉ xem</span>`)
+        + `</div>`;
+      return `<article class="content-record monster-card tier-${AdminContentUtils.escapeHtml(mType.toLowerCase())}" role="listitem">`
+        + `<div class="monster-card-head">`
+        + `${thumbHtml}`
+        + `<div class="monster-card-meta">`
+        + `<b>${AdminContentUtils.escapeHtml(name)}</b>`
+        + `<small class="content-record-code">${AdminContentUtils.escapeHtml(id)}</small>`
+        + `<div class="monster-card-badges"><span class="monster-tier-badge tier-${AdminContentUtils.escapeHtml(mType.toLowerCase())}">${AdminContentUtils.escapeHtml(typeLabel)}</span><span class="monster-root-badge">Hệ ${AdminContentUtils.escapeHtml(adminLabel("linhCan", root))}</span><span class="monster-lvl-badge">Lv.${AdminContentUtils.escapeHtml(String(record.level ?? 1))}</span></div>`
+        + `</div></div>`
+        + `<div class="monster-card-stats">`
+        + `<span>HP <b>${AdminContentUtils.escapeHtml(String(hp))}</b></span>`
+        + `<span>ATK <b>${AdminContentUtils.escapeHtml(String(record.atk ?? 9))}</b></span>`
+        + `<span>DEF <b>${AdminContentUtils.escapeHtml(String(record.def ?? 2))}</b></span>`
+        + `<span>SPD <b>${AdminContentUtils.escapeHtml(String(record.speed ?? 1.25))}</b></span>`
+        + `<span>Hồi sinh <b>${AdminContentUtils.escapeHtml(String(respawnSec))}s</b></span>`
+        + `<span>Rớt đồ <b title="${AdminContentUtils.escapeHtml(lootText)}">${AdminContentUtils.escapeHtml(lootText)} (${AdminContentUtils.escapeHtml(dropRuleText)})</b></span>`
+        + `</div>`
+        + `${actionsHtml}</article>`;
+    }).join("");
+    $("content-table").innerHTML = `${storageNote}<div class="monster-bank-grid" role="list">${monsterCards}</div>`;
     return;
   }
   const rows = visibleRecords.map((record) => {
@@ -555,9 +621,13 @@ async function openContent(collection, { feedback = "" } = {}) {
     contentState.query = "";
     contentState.itemType = "";
     contentState.rarity = "";
+    contentState.monsterType = "";
+    contentState.monsterRoot = "";
     $("content-search").value = "";
     $("item-type-filter").value = "";
     $("item-rarity-filter").value = "";
+    $("monster-type-filter").value = "";
+    $("monster-linhcan-filter").value = "";
   }
   activeCollection = collection;
   const loadVersion = ++contentState.loadVersion;
@@ -565,6 +635,9 @@ async function openContent(collection, { feedback = "" } = {}) {
   $("open-item-studio").hidden = true;
   $("item-type-filter").hidden = true;
   $("item-rarity-filter").hidden = true;
+  $("monster-type-filter").hidden = true;
+  $("monster-linhcan-filter").hidden = true;
+  $("open-monster-map").hidden = true;
   $("open-monster-studio").hidden = true;
   contentState.records = [];
   contentState.pagination = null;
@@ -739,7 +812,9 @@ function openRecordDetailModal(collection, record, recordIndex) {
   if (subEl) subEl.textContent = contentLabels[collection] || collection;
 
   if (avatarEl) {
-    if (asset) {
+    if (asset && collection === "monsters" && record.animation?.kind === "grid") {
+      avatarEl.innerHTML = `<div class="monster-thumb monster-thumb-sheet" style="width:100%;height:100%;border:0;background-image:url('${asset}')"></div>`;
+    } else if (asset) {
       avatarEl.innerHTML = `<img src="${asset}" alt="${AdminContentUtils.escapeHtml(name)}" />`;
     } else {
       const icon = collection === "monsters" ? "🐺" : collection === "items" ? "⚔️" : collection === "skills" ? "⚡" : collection === "quests" ? "📜" : collection === "accounts" ? "👤" : "📦";
@@ -763,7 +838,13 @@ function openRecordDetailModal(collection, record, recordIndex) {
     addCard("Phòng thủ (DEF)", record.def ?? 2);
     addCard("Tốc độ di chuyển", record.speed ?? 1.25);
     addCard("Hồi sinh", `${Math.round(Number(record.respawnMs ?? 15000) / 1000)} giây`);
-    addCard("Bảng rớt đồ", record.lootTableId ? adminLootName(record.lootTableId) : "Không rớt đồ");
+    const detailTables = Array.isArray(record.lootTableIds) && record.lootTableIds.length
+      ? record.lootTableIds
+      : (record.lootTableId ? [record.lootTableId] : []);
+    addCard("Bảng rớt đồ", detailTables.length ? detailTables.map((tid) => adminLootName(tid)).join(", ") : "Không rớt đồ", false, true);
+    if (detailTables.length) {
+      addCard("Quy tắc rơi mỗi lần hạ", `${record.minDrops ?? 1}–${record.maxDrops ?? (record.type === "BOSS" ? 4 : record.type === "ELITE" ? 2 : 1)} món · Tỷ lệ ${Math.round(Number(record.dropChance ?? (record.type === "BOSS" ? 1 : record.type === "ELITE" ? 0.75 : 0.45)) * 100)}%`);
+    }
   } else if (collection === "items") {
     addCard("Tên vật phẩm", record.tenDo || record.name, true);
     addCard("Loại vật phẩm", adminLabel("itemType", record.loai || record.type || "MATERIAL"));
@@ -1178,6 +1259,15 @@ for (const [filterId, stateKey] of [["item-type-filter", "itemType"], ["item-rar
   });
 }
 
+for (const [filterId, stateKey] of [["monster-type-filter", "monsterType"], ["monster-linhcan-filter", "monsterRoot"]]) {
+  $(filterId).addEventListener("change", (event) => {
+    contentState[stateKey] = event.target.value;
+    if (activeCollection === "monsters") {
+      renderContent("monsters", { data: contentState.records, demo: contentState.demo, pagination: contentState.pagination });
+    }
+  });
+}
+
 $("open-monster-studio").addEventListener("click", () => {
   monsterStudioHandle?.resetToCreate?.();
   document.querySelector('.nav-item[data-view="monster-studio"]').click();
@@ -1191,6 +1281,14 @@ const monsterStudioHandle = mountMonsterStudio({
       id: existingId || record.code,
       existingId,
       json: JSON.stringify(record),
+    });
+  },
+  async saveLootTable(table, existingId = null) {
+    await API.assertPersistentStorage();
+    return contentManager.save("lootTables", {
+      id: existingId || table.id,
+      existingId,
+      json: JSON.stringify(table),
     });
   },
   openMonsters: () => document.querySelector?.('.nav-item[data-collection="monsters"]')?.click(),

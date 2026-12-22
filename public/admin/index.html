@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Thiên Địa Đồ · Admin</title>
-    <link rel="stylesheet" href="/admin/admin.css?v=11" />
+    <link rel="stylesheet" href="/admin/admin.css?v=12" />
     <link rel="stylesheet" href="/admin/admin-auth.css?v=3" />
-    <link rel="stylesheet" href="/admin/item-studio.css?v=7" />
+    <link rel="stylesheet" href="/admin/item-studio.css?v=9" />
   </head>
   <body>
     <dialog id="admin-auth-dialog" class="admin-auth-dialog" aria-labelledby="admin-auth-title">
@@ -64,7 +64,7 @@
           <div class="content-grid"><section class="panel map-panel"><div class="panel-head"><div><span class="eyebrow">WORLD REGISTRY</span><h3>Bản đồ trong hệ thống</h3></div><a href="/admin/map-editor" class="text-link">Quản lý map →</a></div><div id="world-list" class="world-list"><div class="loading">Đang đọc world registry…</div></div></section><section class="panel roadmap"><div class="panel-head"><div><span class="eyebrow">MODULE ROADMAP</span><h3>Luồng mở rộng</h3></div></div><div class="module-row ready"><span>01</span><div><b>Map / Portal</b><small>Đang hoạt động · MySQL draft và publish</small></div><strong>Ready</strong></div><div class="module-row ready"><span>02</span><div><b>Monster spawn</b><small>Đang hoạt động · cấu hình nằm trong dữ liệu map</small></div><strong>Ready</strong></div><div class="module-row ready"><span>03</span><div><b>NPC / Quest</b><small>NPC lưu trong map; quest được đọc và áp dụng vào tiến độ runtime</small></div><strong>Ready</strong></div><div class="module-row ready"><span>04</span><div><b>Items / Loot / Skill</b><small>Admin lưu MySQL; item và skill được nạp vào catalog runtime</small></div><strong>Ready</strong></div><div class="module-row"><span>05</span><div><b>Tài khoản</b><small>Đọc từ MySQL · thao tác quản trị tài khoản chưa mở</small></div><strong>Chỉ xem</strong></div></section></div>
         </section>
         <section id="placeholder" class="placeholder-view"><div class="placeholder-mark">✦</div><span class="eyebrow">MODULE RESERVED</span><h2 id="placeholder-title">Module đang được chuẩn bị</h2><p>Quản lý tài khoản và moderation cần hoàn thiện phân quyền cùng lưu trữ bền vững trước khi mở thao tác.</p><a href="/admin" class="hero-action">Về tổng quan <span>→</span></a></section>
-        <section id="content-view" class="content-view"><div class="content-toolbar"><div><span class="eyebrow">BACKEND CONTENT</span><h2 id="content-title">Collection</h2><p id="content-meta">Đang xác minh MySQL…</p></div><div class="content-tools"><label class="content-search-label" for="content-search">Tìm bản ghi</label><input id="content-search" class="content-search" maxlength="100" type="search" placeholder="Tên, mã hoặc nội dung…" /><select id="item-type-filter" class="content-filter" aria-label="Lọc theo loại vật phẩm" hidden><option value="">Tất cả loại</option><option value="EQUIPMENT">Trang bị</option><option value="ENHANCE_GEM">Ngọc Cường Hóa</option><option value="PROTECT_CHARM">Bùa Bảo Vệ</option><option value="POTION">Đan Dược / Thuốc</option><option value="STONE">Linh Thạch Nhỏ</option><option value="ELEMSTONE">Đá Linh Căn</option><option value="LINDAN">Linh Đan Bổ Trợ</option><option value="BREAKTHROUGH_PILL">Đan Phá Cảnh</option><option value="MATERIAL">Nguyên liệu</option><option value="MAT">Nguyên liệu</option><option value="CONSUME">Tiêu hao</option><option value="BAG_EXPAND">Mở rộng túi</option><option value="STAT_RESET">Tẩy điểm</option><option value="EXCHANGE_XU">Thẻ đổi Xu</option></select><select id="item-rarity-filter" class="content-filter" aria-label="Lọc theo phẩm chất" hidden><option value="">Tất cả phẩm chất</option><option value="NORMAL">Thường</option><option value="MAGIC">Ma Pháp</option><option value="EXL">Hoàn Hảo</option><option value="ANCIENT">Thần Thánh</option></select><button id="open-sample-items" class="hero-action sample-trigger" type="button" aria-expanded="false" aria-controls="sample-items-tool" hidden>✦ Bổ sung bộ mẫu</button><button id="open-item-studio" class="hero-action" type="button" hidden>+ Tạo từ Item Studio</button><button id="open-monster-studio" class="hero-action" type="button" hidden>+ Tạo quái từ ảnh</button><button id="new-record" class="hero-action" type="button">+ Thêm bản ghi</button></div></div>
+        <section id="content-view" class="content-view"><div class="content-toolbar"><div><span class="eyebrow">BACKEND CONTENT</span><h2 id="content-title">Collection</h2><p id="content-meta">Đang xác minh MySQL…</p></div><div class="content-tools"><label class="content-search-label" for="content-search">Tìm bản ghi</label><input id="content-search" class="content-search" maxlength="100" type="search" placeholder="Tên, mã hoặc nội dung…" /><select id="item-type-filter" class="content-filter" aria-label="Lọc theo loại vật phẩm" hidden><option value="">Tất cả loại</option><option value="EQUIPMENT">Trang bị</option><option value="ENHANCE_GEM">Ngọc Cường Hóa</option><option value="PROTECT_CHARM">Bùa Bảo Vệ</option><option value="POTION">Đan Dược / Thuốc</option><option value="STONE">Linh Thạch Nhỏ</option><option value="ELEMSTONE">Đá Linh Căn</option><option value="LINDAN">Linh Đan Bổ Trợ</option><option value="BREAKTHROUGH_PILL">Đan Phá Cảnh</option><option value="MATERIAL">Nguyên liệu</option><option value="MAT">Nguyên liệu</option><option value="CONSUME">Tiêu hao</option><option value="BAG_EXPAND">Mở rộng túi</option><option value="STAT_RESET">Tẩy điểm</option><option value="EXCHANGE_XU">Thẻ đổi Xu</option></select><select id="item-rarity-filter" class="content-filter" aria-label="Lọc theo phẩm chất" hidden><option value="">Tất cả phẩm chất</option><option value="NORMAL">Thường</option><option value="MAGIC">Ma Pháp</option><option value="EXL">Hoàn Hảo</option><option value="ANCIENT">Thần Thánh</option></select><select id="monster-type-filter" class="content-filter" aria-label="Lọc phân loại quái" hidden><option value="">Tất cả phân loại</option><option value="NORMAL">Quái thường</option><option value="ELITE">Tinh anh</option><option value="BOSS">Boss</option></select><select id="monster-linhcan-filter" class="content-filter" aria-label="Lọc hệ linh căn quái" hidden><option value="">Tất cả linh căn</option><option value="KIM">Kim</option><option value="MOC">Mộc</option><option value="THUY">Thủy</option><option value="HOA">Hỏa</option><option value="THO">Thổ</option><option value="AM">Ám</option><option value="QUANG">Quang</option><option value="PHONG">Phong</option><option value="LOI">Lôi</option></select><button id="open-sample-items" class="hero-action sample-trigger" type="button" aria-expanded="false" aria-controls="sample-items-tool" hidden>✦ Bổ sung bộ mẫu</button><button id="open-item-studio" class="hero-action" type="button" hidden>+ Tạo từ Item Studio</button><a id="open-monster-map" class="vfx-button subtle" href="/admin/map-editor#monster-panel" hidden>🗺 Đặt lên Map</a><button id="open-monster-studio" class="hero-action" type="button" hidden>+ Tạo quái từ ảnh</button><button id="new-record" class="hero-action" type="button">+ Thêm bản ghi</button></div></div>
           <section id="sample-items-tool" class="sample-items-tool" aria-labelledby="sample-items-title" hidden>
             <header><div><span class="eyebrow">KHO MẪU</span><h3 id="sample-items-title">Trang bị và vật phẩm nhập môn</h3></div><button id="close-sample-items" class="sample-close" type="button" aria-label="Đóng công cụ bộ mẫu">×</button></header>
             <p>Bộ mẫu gồm 12 trang bị (Nón, Giáp, Quần, Giày ở 3 cảnh giới) và 8 vật phẩm tiêu hao, linh thạch, nguyên liệu. Khi Backend xác nhận MySQL sẵn sàng, dữ liệu được ghi bền vững; nếu MySQL lỗi, thao tác sẽ bị chặn và không chuyển sang lưu RAM.</p>
@@ -130,7 +130,7 @@
               <fieldset data-item-type="EQUIPMENT" hidden disabled>
                 <legend>Chỉ số &amp; Phân loại trang bị</legend>
                 <div class="item-studio-fields">
-                  <label>Ô trang bị<select name="slot"><option value="weapon">Vũ khí</option><option value="hat">Nón / Miện</option><option value="armor">Áo / Giáp</option><option value="pants">Quần</option><option value="boots">Giày / Hài</option><option value="gloves">Hộ uyển / Găng</option><option value="ring">Nhẫn</option><option value="amulet">Ngọc bội</option><option value="belt">Đai lưng</option><option value="gem">Pháp bảo / Ngọc phụ trợ</option></select></label>
+                  <label>Ô trang bị<select name="slot"><option value="weapon">Vũ khí</option><option value="hat">Nón / Miện</option><option value="armor">Áo / Giáp</option><option value="pants">Quần</option><option value="boots">Giày / Hài</option><option value="gloves">Hộ uyển / Găng</option><option value="ring">Nhẫn</option><option value="amulet">Ngọc bội</option><option value="belt">Đai lưng</option><option value="gem">Pháp bảo / Ngọc phụ trợ</option><option value="mount">Thú cưỡi</option></select></label>
                   <label>Chủng loại vũ khí<select name="weaponKind"><option value="sword">Kiếm (Cận chiến)</option><option value="blade">Đao (Nhanh)</option><option value="spear">Thương</option><option value="mace">Chùy</option><option value="hammer">Búa</option><option value="staff">Pháp trượng (Tầm xa)</option><option value="bow">Cung (Tầm xa)</option><option value="crossbow">Nỏ (Tầm xa)</option></select></label>
                   <label>Công Vật Lý (pAtk)<input name="pAtk" type="number" min="0" max="100000" value="0" required /></label>
                   <label>Công Pháp Thuật (mAtk)<input name="mAtk" type="number" min="0" max="100000" value="0" required /></label>
@@ -213,19 +213,42 @@
               <button id="monster-studio-new-mode" class="vfx-button subtle" type="button">Chuyển sang Tạo mới</button>
             </div>
             <section class="panel item-studio-panel" aria-labelledby="monster-art-heading">
-              <h2 id="monster-art-heading">1. Tạo sprite pixel</h2>
-              <label>Ảnh nguồn <small>PNG, tối đa 8 MB. Ảnh nền trong suốt cho kết quả tốt nhất.</small><input name="source" type="file" accept="image/png,.png" required /></label>
-              <div class="item-studio-preview monster-studio-preview"><canvas width="64" height="64" role="img" aria-label="Xem trước sprite quái vật"></canvas></div>
-              <p data-art-status role="status">Chọn ảnh để xem trước sprite.</p>
-              <div class="item-studio-fields">
-                <input type="hidden" name="size" value="64" /><label class="item-studio-check"><input name="faceRight" type="checkbox" checked /> Quay mặt sang phải (lật ảnh gốc quay trái)</label>
-                <label>Kiểu chuyển ảnh<select name="monsterArtStyle"><option value="detail" selected>Giữ đường nét</option><option value="catalog">Kiểu catalog</option></select></label>
-                <label>Chi tiết màu<select name="colors"><option value="32">Ít màu</option><option value="24" selected>Cân bằng</option><option value="12">Giữ nhiều màu</option></select></label>
-                <label hidden>Xem trước<select name="monsterView"><option value="frame" selected>Một khung phóng lớn</option><option value="sheet">Toàn bộ sheet 4 × 4</option></select></label>
-                <label class="item-studio-check"><input name="removeBg" type="checkbox" checked /> Tách nền đồng màu</label>
-                <label class="item-studio-check"><input name="outline" type="checkbox" checked /> Viền pixel</label>
+              <h2 id="monster-art-heading">1. Ảnh nguyên bản &amp; Tạo sheet 4×4</h2>
+              <div class="monster-studio-dropzone" data-monster-dropzone>
+                <label>Ảnh nguồn quái vật <small>Hỗ trợ PNG, JPG, WEBP tối đa 10 MB (có thể kéo thả trực tiếp vào khung này).</small><input name="source" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" required /></label>
+                <p class="monster-ocr-banner" data-ocr-suggestion role="status" hidden></p>
               </div>
-              <p><a class="text-link" data-monster-download download="monster.png" hidden>Tải sprite PNG</a></p>
+              <div class="monster-action-tabs" role="tablist" aria-label="Xem thử hành động sprite">
+                <button type="button" class="vfx-button subtle active" data-action-preview="idle">Đứng thở</button>
+                <button type="button" class="vfx-button subtle" data-action-preview="walk">Di chuyển</button>
+                <button type="button" class="vfx-button subtle" data-action-preview="attack">Tấn công</button>
+                <button type="button" class="vfx-button subtle" data-action-preview="hit">Bị đánh</button>
+                <button type="button" class="vfx-button subtle" data-action-preview="sheet">Sheet 4×4</button>
+              </div>
+              <div class="item-studio-preview monster-studio-preview bg-meadow"><canvas width="64" height="64" role="img" aria-label="Xem trước sprite quái vật"></canvas></div>
+              <p data-art-status role="status">Chọn hoặc kéo thả ảnh PNG / JPG / WEBP để giữ nguyên hình gốc &amp; tạo sheet 4×4.</p>
+              <div class="item-studio-fields">
+                <input type="hidden" name="size" value="64" />
+                <select name="monsterActionPreview" hidden><option value="idle" selected>Đứng thở</option><option value="walk">Di chuyển</option><option value="attack">Tấn công</option><option value="hit">Bị đánh</option><option value="static">Tĩnh</option></select>
+                <!-- Tạm ẩn bộ chuyển pixel 2D để giữ nguyên hình ảnh gốc khi tạo sheet 4x4
+                <label>Cấu hình nhanh<select name="monsterPixelPreset"><option value="balanced" selected>Cân bằng (Khuyên dùng)</option><option value="sharp_boss">Siêu nét (Boss / Quái giáp nhiều chi tiết)</option><option value="aura_full">Giữ hào quang &amp; tia sét rìa</option><option value="retro_16">Pixel 16-bit cổ điển (Dither)</option></select></label>
+                <label>Kiểu chuyển ảnh<select name="monsterArtStyle"><option value="detail" selected>Sắc nét giữ chi tiết</option><option value="pixel_block">Pixel khối 16-bit (Dither)</option><option value="catalog">Kiểu catalog (Tông thống nhất)</option></select></label>
+                <label>Số màu pixel<select name="colors"><option value="16">16 màu (Retro)</option><option value="24">24 màu (Cân bằng)</option><option value="32" selected>32 màu (Chi tiết)</option><option value="48">48 màu (Cực nét)</option></select></label>
+                <label>Độ sắc nét chi tiết <small>(0.6–1.9)</small><input name="sharpness" type="range" min="0.6" max="1.9" step="0.1" value="1.3" /></label>
+                <label class="item-studio-check"><input name="faceBoost" type="checkbox" checked /> Tăng nét mặt, mắt &amp; sừng</label>
+                <label class="item-studio-check"><input name="outline" type="checkbox" checked /> Viền pixel hài hòa</label>
+                -->
+                <label>Hiệu ứng quanh quái<select name="monsterAuraFx"><option value="auto" selected>Tự động theo hệ / màu quái</option><option value="lightning">Tia sét lôi điện</option><option value="flame">Hỏa diễm bùng cháy</option><option value="dark_mist">Hắc khí ma giới</option><option value="holy_glow">Linh quang tiên khí</option><option value="frost_wind">Băng phong linh khí</option><option value="none">Không thêm hiệu ứng</option></select></label>
+                <label>Nền xem trước<select name="monsterBgMode"><option value="meadow" selected>Đồng cỏ trong game</option><option value="dark">Nền tối</option><option value="checker">Ô caro trong suốt</option></select></label>
+                <label>Ngưỡng tách nền <small>(16–85)</small><input name="bgTolerance" type="range" min="16" max="85" step="1" value="46" /></label>
+                <label hidden>Xem trước<select name="monsterView"><option value="frame" selected>Một khung phóng lớn</option><option value="sheet">Toàn bộ sheet 4 × 4</option></select></label>
+                <label class="item-studio-check"><input name="focusSubject" type="checkbox" checked /> Gom thân chính (bỏ tia/đá rời)</label>
+                <label class="item-studio-check"><input name="removeBg" type="checkbox" checked /> Tách nền đồng màu</label>
+                <label class="item-studio-check"><input name="removeHoles" type="checkbox" checked /> Xóa lỗ trắng kẹt bên trong</label>
+                <label class="item-studio-check"><input name="faceRight" type="checkbox" checked /> Quay mặt sang phải</label>
+                <label class="item-studio-check"><input name="showAnatomy" type="checkbox" /> Hiện khung xương nhận diện</label>
+              </div>
+              <p><a class="text-link" data-monster-download download="monster.png" hidden>Tải sprite PNG (4×4 sheet)</a></p>
             </section>
             <section class="panel item-studio-panel" aria-labelledby="monster-info-heading">
               <h2 id="monster-info-heading">2. Thông tin quái vật</h2>
@@ -240,8 +263,27 @@
                 <label>Phòng thủ<input name="def" type="number" min="0" max="100000" value="2" required /></label>
                 <label>Tốc độ<input name="speed" type="number" min="0.1" max="10" step="0.05" value="1.25" required /></label>
                 <label>Hồi sinh (giây)<input name="respawn" type="number" min="1" max="3600" value="15" required /></label>
-                <label>Bảng rớt đồ<select name="lootTableId"><option value="">Không rớt đồ</option></select></label>
+                <label>Cỡ trên bản đồ <small>(16–40 px)</small><input name="displaySize" type="number" min="12" max="40" value="22" /></label>
+                <select name="lootTableId" hidden><option value="">Không rớt đồ</option></select>
               </div>
+              <fieldset class="dynamic-rows-box monster-loot-box">
+                <legend>Cấu hình Rớt đồ (nhiều vật phẩm / nhiều bảng rớt)</legend>
+                <div class="item-studio-fields">
+                  <label>Tỷ lệ rớt khi hạ quái <small>(0–1, vd 0.5 = 50%)</small><input name="dropChance" type="number" min="0" max="1" step="0.05" value="0.45" /></label>
+                  <label>Rơi tối thiểu (món)<input name="minDrops" type="number" min="0" max="10" value="1" /></label>
+                  <label>Rơi tối đa (món)<input name="maxDrops" type="number" min="1" max="10" value="2" /></label>
+                </div>
+                <label class="monster-loot-sub">Chọn bảng rớt đồ có sẵn (có thể chọn nhiều bảng)
+                  <div class="monster-loot-tables" data-monster-loot-tables><small>Đang tải danh sách bảng rớt…</small></div>
+                </label>
+                <div class="monster-custom-loot-wrap">
+                  <div class="monster-custom-loot-head">
+                    <small>Hoặc thêm vật phẩm rớt riêng của quái (vd: 5–7 món để quái quay ngẫu nhiên 1–2 món)</small>
+                    <button type="button" class="vfx-button subtle" data-monster-add-loot>+ Thêm vật phẩm rớt</button>
+                  </div>
+                  <div data-monster-custom-loot></div>
+                </div>
+              </fieldset>
               <p data-monster-status role="status"></p>
               <button class="hero-action" type="submit" disabled>Lưu vào ngân hàng quái</button>
               <a class="text-link" data-monster-map hidden>Phân bổ lên bản đồ →</a>
@@ -604,10 +646,10 @@
     <script src="/js/skill-vfx.js?v=32"></script>
     <script src="/admin/content-utils.js?v=10"></script>
     <script src="/admin/content-manager.js?v=10"></script>
-    <script src="/admin/item-studio.js?v=14"></script>
-    <script src="/admin/monster-studio.js?v=12"></script>
+    <script src="/admin/item-studio.js?v=23"></script>
+    <script src="/admin/monster-studio.js?v=18"></script>
     <script src="/admin/quest-extras.js?v=4"></script>
-    <script src="/admin/admin-editors.js?v=15"></script>
-    <script src="/admin/admin.js?v=31"></script>
+    <script src="/admin/admin-editors.js?v=16"></script>
+    <script src="/admin/admin.js?v=33"></script>
   </body>
 </html>

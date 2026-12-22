@@ -14,14 +14,14 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 const TC = {
-  [0]: ["#2a5a28", "#3a7a38"],   // GRASS
-  [1]: ["#5a5a68", "#7a7a88"],   // STONE
-  [2]: ["#1a3a6a", "#2a5a9a"],   // WATER
-  [3]: ["#181010", "#2a1818"],   // WALL
-  [4]: ["#3a3020", "#4a4028"],   // FLOOR
-  [5]: ["#141a10", "#2a3818"],   // TREE
-  [6]: ["#404050", "#606070"],   // MTN
-  [7]: ["#4a4030", "#5a5040"],   // PLAZA
+  [0]: ["#3a7d38", "#4b9445"],   // GRASS
+  [1]: ["#7c786e", "#9b9689"],   // STONE
+  [2]: ["#2b7da8", "#419ac6"],   // WATER
+  [3]: ["#7c614f", "#b2957a"],   // WALL
+  [4]: ["#9c8462", "#b49a74"],   // FLOOR
+  [5]: ["#1f662d", "#2e8837"],   // TREE
+  [6]: ["#8d7460", "#a89079"],   // MTN
+  [7]: ["#b09770", "#c7af86"],   // PLAZA
 };
 
 const AUTOTILE_SIZE = 8;
@@ -198,7 +198,7 @@ const Render = {
       }
     } else {
       const fallbackColors = {
-        0: [42, 90, 40], 1: [90, 90, 104], 2: [26, 58, 106], 4: [74, 64, 40], 7: [102, 84, 52],
+        0: [58, 125, 56], 1: [124, 120, 110], 2: [43, 125, 168], 4: [156, 132, 98], 7: [176, 151, 112],
       };
       const fallback = terrainCtx.createImageData(S.mapW, S.mapH);
       for (let y = 0; y < S.mapH; y += 1) {
@@ -214,54 +214,59 @@ const Render = {
       terrainCtx.putImageData(fallback, 0, 0);
     }
 
-    // Reapply pixel-grid decorations over the autotiled ground so trees, walls and height data keep their map footprint.
-    const overlay = terrainCtx.createImageData(S.mapW, S.mapH);
-    const objectColors = {
-      3: [[36, 25, 23], [52, 35, 31], [83, 57, 48]],
-      5: [[24, 49, 27], [34, 77, 38], [54, 104, 46]],
-      6: [[64, 65, 76], [88, 89, 101], [124, 125, 134]],
-    };
-    for (let y = 0; y < S.mapH; y += 1) {
-      for (let x = 0; x < S.mapW; x += 1) {
-        const composite = Number(S.tiles?.[y]?.[x] ?? 0);
-        const rawObject = Number(S.objectTiles?.[y]?.[x] ?? ([3, 5, 6].includes(composite) ? composite : -1));
-        const elevation = Math.max(0, Number(S.elevationTiles?.[y]?.[x] || 0) || 0);
-        const index = (y * S.mapW + x) * 4;
-        if (objectColors[rawObject]) {
-          const palette = objectColors[rawObject];
-          const hash = autotileHash(x, y, rawObject) % 23;
-          const color = palette[hash < 3 ? 0 : hash < 17 ? 1 : 2];
-          const hasSameNeighbor = S.objectTiles?.[y - 1]?.[x] === rawObject
-            || S.objectTiles?.[y + 1]?.[x] === rawObject
-            || S.objectTiles?.[y]?.[x - 1] === rawObject
-            || S.objectTiles?.[y]?.[x + 1] === rawObject;
-          const shade = !hasSameNeighbor && rawObject !== 5 ? 0.76 : 1;
-          const lift = Math.min(20, elevation * 5);
-          overlay.data[index] = Math.min(255, Math.round(color[0] * shade + lift));
-          overlay.data[index + 1] = Math.min(255, Math.round(color[1] * shade + lift));
-          overlay.data[index + 2] = Math.min(255, Math.round(color[2] * shade + lift));
-          overlay.data[index + 3] = 255;
-        } else if (elevation) {
-          overlay.data[index] = 235;
-          overlay.data[index + 1] = 225;
-          overlay.data[index + 2] = 190;
-          overlay.data[index + 3] = Math.min(72, Math.round(elevation * 18));
+    // Reapply ground tufts, wildflowers, terraced walls and pre-baked scenery chunks when WorldArt is present.
+    if (typeof WorldArt !== "undefined") {
+      WorldArt.decorateTerrainCanvas(terrainCtx, S);
+      WorldArt.buildScenery(S);
+    } else {
+      const overlay = terrainCtx.createImageData(S.mapW, S.mapH);
+      const objectColors = {
+        3: [[98, 75, 60], [124, 97, 79], [178, 149, 122]],
+        5: [[21, 69, 36], [30, 101, 45], [46, 136, 55]],
+        6: [[109, 89, 73], [143, 119, 98], [168, 144, 121]],
+      };
+      for (let y = 0; y < S.mapH; y += 1) {
+        for (let x = 0; x < S.mapW; x += 1) {
+          const composite = Number(S.tiles?.[y]?.[x] ?? 0);
+          const rawObject = Number(S.objectTiles?.[y]?.[x] ?? ([3, 5, 6].includes(composite) ? composite : -1));
+          const elevation = Math.max(0, Number(S.elevationTiles?.[y]?.[x] || 0) || 0);
+          const index = (y * S.mapW + x) * 4;
+          if (objectColors[rawObject]) {
+            const palette = objectColors[rawObject];
+            const hash = autotileHash(x, y, rawObject) % 23;
+            const color = palette[hash < 3 ? 0 : hash < 17 ? 1 : 2];
+            const hasSameNeighbor = S.objectTiles?.[y - 1]?.[x] === rawObject
+              || S.objectTiles?.[y + 1]?.[x] === rawObject
+              || S.objectTiles?.[y]?.[x - 1] === rawObject
+              || S.objectTiles?.[y]?.[x + 1] === rawObject;
+            const shade = !hasSameNeighbor && rawObject !== 5 ? 0.76 : 1;
+            const lift = Math.min(20, elevation * 5);
+            overlay.data[index] = Math.min(255, Math.round(color[0] * shade + lift));
+            overlay.data[index + 1] = Math.min(255, Math.round(color[1] * shade + lift));
+            overlay.data[index + 2] = Math.min(255, Math.round(color[2] * shade + lift));
+            overlay.data[index + 3] = 255;
+          } else if (elevation) {
+            overlay.data[index] = 235;
+            overlay.data[index + 1] = 225;
+            overlay.data[index + 2] = 190;
+            overlay.data[index + 3] = Math.min(72, Math.round(elevation * 18));
+          }
         }
       }
-    }
-    const overlayCanvas = document.createElement("canvas");
-    overlayCanvas.width = S.mapW;
-    overlayCanvas.height = S.mapH;
-    const overlayCtx = overlayCanvas.getContext("2d");
-    if (overlayCtx) {
-      overlayCtx.putImageData(overlay, 0, 0);
-      terrainCtx.drawImage(overlayCanvas, 0, 0);
+      const overlayCanvas = document.createElement("canvas");
+      overlayCanvas.width = S.mapW;
+      overlayCanvas.height = S.mapH;
+      const overlayCtx = overlayCanvas.getContext("2d");
+      if (overlayCtx) {
+        overlayCtx.putImageData(overlay, 0, 0);
+        terrainCtx.drawImage(overlayCanvas, 0, 0);
+      }
     }
     S.terrainCanvas = terrain;
     const mini = document.createElement("canvas");
     mini.width = 144; mini.height = 96;
     const miniCtx = mini.getContext("2d");
-    miniCtx.imageSmoothingEnabled = true;
+    miniCtx.imageSmoothingEnabled = false;
     miniCtx.drawImage(terrain, 0, 0, mini.width, mini.height);
     S.miniTerrainCanvas = mini;
   },
@@ -370,22 +375,32 @@ const Render = {
       const view = { ...other, px, py, walkDistance };
       drawables.push({ y: view.py, order: 3, sequence: drawOrder++, draw: () => Render.otherPlayer(view, cx, cy) });
     }
-    const tint = p.root ? p.root.color : "#4488cc";
+    const tint = p.root ? p.root.color : "#f6e96b";
     drawables.push({ y: localPosition.y, order: 4, sequence: drawOrder++, draw: () => Render.player(localPosition.x - cx, localPosition.y - cy, tint, p) });
+    if (typeof WorldArt !== "undefined") {
+      drawOrder = WorldArt.collectVisibleProps(cx, cy, lcW, lcH, drawables, drawOrder);
+    }
     Render.sortDrawables(drawables);
     for (const drawable of drawables) drawable.draw();
     Render.drawCombatFx(cx, cy);
     if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "front", positionForCaster, ds);
+    if (typeof WorldArt !== "undefined" && (typeof VisualEffects === "undefined" || VisualEffects.arePersistentEffectsEnabled())) {
+      WorldArt.drawAmbientPetals(ctx, lcW, lcH, timestamp, this._prefersReducedMotion);
+    }
 
-    // KPAH Name Tags & HP Bar
-    Render.playerNameTag(localPosition.x - cx, localPosition.y - cy, p,
-      S.pkMode === "TAN_SAT" ? "#ff5a4e" : tint);
+    // KPAH Name Tags & HP Bar (giữ thoáng như ảnh minh họa: chỉ hiện thanh máu khi bị mất máu hoặc Tàn sát)
+    const localMounted = typeof WorldArt !== "undefined"
+      && WorldArt.shouldShowMount(p, p.animUntil > Date.now() ? p.animState : (p.isMoving ? "walk" : "idle"), Number(p.hp) <= 0);
+    Render.playerNameTag(localPosition.x - cx, localPosition.y - cy - (localMounted ? 5 : 0), p,
+      S.pkMode === "TAN_SAT" ? "#ff5a4e" : "#f6e96b");
 
-    // Vẽ thanh máu mini cho người chơi
-    const pw = CFG.ACTOR_W;
-    const playerBarY = localPosition.y - cy - (Number(p.animation?.height) || CFG.ACTOR_H) - 1;
-    ctx.fillStyle = "#111"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw, 2);
-    ctx.fillStyle = "#cc2222"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw * (Math.max(0, p.hp)/Math.max(1, p.maxHp)), 2);
+    // Vẽ thanh máu mini cho người chơi khi cần
+    if (S.pkMode === "TAN_SAT" || Number(p.hp) < Number(p.maxHp || 1)) {
+      const pw = CFG.ACTOR_W;
+      const playerBarY = localPosition.y - cy - (Number(p.animation?.height) || CFG.ACTOR_H) - (localMounted ? 6 : 1);
+      ctx.fillStyle = "#1a120b"; ctx.fillRect(localPosition.x - cx - pw/2 - 0.5, playerBarY - 0.5, pw + 1, 3);
+      ctx.fillStyle = "#d9483b"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw * (Math.max(0, p.hp)/Math.max(1, p.maxHp)), 2);
+    }
 
     // Vẽ KPAH Floating Damage Text
     for (const ft of S.floatingTexts) {
@@ -468,6 +483,16 @@ const Render = {
       mini.lineWidth = 1;
       mini.stroke();
       mini.restore();
+    }
+
+    // 1.5. NPC thôn làng (chấm xanh ngọc kem sáng)
+    for (const npc of S.npcs || []) {
+      const nx = (Number(npc.x || 0) + 0.5) * sx;
+      const ny = (Number(npc.y || 0) + 0.5) * sy;
+      mini.fillStyle = "#1a120b";
+      mini.fillRect(nx - 2, ny - 2, 4, 4);
+      mini.fillStyle = npc.type === "shop" ? "#f4d675" : "#8be680";
+      mini.fillRect(nx - 1, ny - 1, 2, 2);
     }
 
     // 2. Quái vật (chuẩn hóa tọa độ theo tile, vẽ vòng đỏ khi là mục tiêu được nhắm)
@@ -684,9 +709,7 @@ const Render = {
     const recoveryPhase = Math.max(0, (progress - 0.56) / 0.44);
     const windup = windupPhase * windupPhase * (3 - 2 * windupPhase);
     const recovery = recoveryPhase * recoveryPhase * (3 - 2 * recoveryPhase);
-    // Let weapons aim with the actor so attacks follow the same direction as movement.
-    const up = actor?.direction === "up";
-    const down = actor?.direction === "down";
+    // Giữ tư thế cầm vũ khí ổn định (chỉ lật trái/phải theo facingScale, không xoay lung tung khi đi lên/xuống).
     const colors = {
       dark: "#211d25",
       metal: "#d8d1b8",
@@ -703,16 +726,16 @@ const Render = {
 
     if (["sword", "saber", "heavy"].includes(style)) {
       const start = style === "heavy"
-        ? (up ? -2.2 : down ? -2.5 : -Math.PI / 2)
+        ? -Math.PI / 2
         : style === "saber"
-          ? (up ? -2.8 : down ? -1.6 : -2.65)
-          : (up ? -2.6 : down ? -1.25 : -2.35);
+          ? -2.65
+          : -2.35;
       const finish = style === "heavy"
-        ? (up ? 0.55 : down ? 1.1 : 1.05)
+        ? 1.05
         : style === "saber"
-          ? (up ? 0.2 : down ? 1.55 : 0.6)
-          : (up ? 0.35 : down ? 1.5 : 0.35);
-      const ready = up ? -1.5 : down ? 0.85 : -0.78;
+          ? 0.6
+          : 0.35;
+      const ready = -0.78;
       const angleAt = (amount) => start + (finish - start) * amount;
       const angle = progress < 0.2 ? ready + (start - ready) * windup : angleAt(eased) + (ready - finish) * recovery;
       const bladeLength = style === "heavy" ? 13 : style === "saber" ? 14 : 13;
@@ -781,7 +804,7 @@ const Render = {
         ctx.fillRect(bladeLength + 5, 5, 2, 2);
       }
     } else if (style === "staff" || style === "spear" || style === "wand") {
-      const aim = up ? -Math.PI / 2 : down ? (attacking ? Math.PI / 2 : -Math.PI / 2 + 0.45) : (attacking ? -0.35 : -Math.PI / 2 + 0.42);
+      const aim = attacking ? -0.35 : -Math.PI / 2 + 0.42;
       const drawOffset = (-windup + 3 * eased - 2 * recovery) * (style === "wand" ? 0.5 : 1);
       const ready = style === "spear" ? -0.45 : (attacking ? -0.6 : 0);
       ctx.translate(2.5, 2);
@@ -817,7 +840,6 @@ const Render = {
       }
       ctx.translate(-drawOffset, 0);
     } else if (style === "bow" || style === "crossbow") {
-      ctx.rotate(attacking && (up || down) ? (up ? -Math.PI / 2 : Math.PI / 2) : 0);
       const span = style === "bow" ? 6 : 4;
       const pull = Math.round(4 * windup * (1 - eased));
       ctx.translate(-2, 0); // Giữ cung/nỏ sát tay theo hướng 2 bên, tránh bay xa khi đi lên/xuống.
@@ -846,7 +868,7 @@ const Render = {
       }
       ctx.translate(5, 0);
     } else if (style === "book") {
-      ctx.rotate(up ? -1 : down ? 0.45 : -0.3);
+      ctx.rotate(-0.3);
       ctx.fillStyle = colors.dark;
       ctx.fillRect(0, -4, 8, 8);
       ctx.fillStyle = "#b78855";
@@ -862,7 +884,7 @@ const Render = {
       }
     } else {
       const reach = progress < 0.28 ? -1 : (progress < 0.62 ? (progress - 0.28) / 0.34 * 5 : 5 - (progress - 0.62) / 0.38 * 6);
-      const vertical = up ? -4 : down ? 4 : 0;
+      const vertical = 0;
       ctx.fillStyle = "#e2bd91";
       ctx.fillRect(1 + reach, vertical - 2, 5, 4);
       if (progress > 0.4 && progress < 0.72) {
@@ -954,8 +976,11 @@ const Render = {
     const actorW = Number(actor?.animation?.width || CFG.ACTOR_W);
     const actorH = Number(actor?.animation?.height || CFG.ACTOR_H);
     const facingScale = actor?.direction === "left" ? -1 : 1;
+    const isDowned = Number.isFinite(Number(actor?.hp)) && actor?.hp !== null && Number(actor?.hp) <= 0;
+    const mounted = typeof WorldArt !== "undefined" && WorldArt.shouldShowMount(actor, activeAction, isDowned);
+    const riderOffsetY = mounted ? -5 : 0;
     const bodyX = sx + facingX * attackMotion * 2.5;
-    const bodyY = sy - bob + facingY * attackMotion * 2 + (CFG.ACTOR_FOOT_OFFSET || 0);
+    const bodyY = sy - bob + riderOffsetY + facingY * attackMotion * 2 + (CFG.ACTOR_FOOT_OFFSET || 0);
     const weaponProgress = activeAction === "attack" ? attackProgress : null;
     const weaponBehind = false; // vũ khí luôn vẽ phía trước nhân vật, kể cả khi quay lên
     
@@ -973,7 +998,7 @@ const Render = {
         const shimmer = 0.55 + Math.sin(Number(S.animT || 0) * 0.035 + footSide) * 0.2;
         ctx.save();
         ctx.globalAlpha = footfall * 0.42;
-        ctx.fillStyle = "#d8cba8";
+        ctx.fillStyle = "#e6d8b5";
         ctx.fillRect(dustX, dustY, 2, 2);
         ctx.globalAlpha = footfall * shimmer * 0.5;
         ctx.fillStyle = tint || "#b7e8df";
@@ -985,11 +1010,14 @@ const Render = {
         }
         ctx.restore();
       }
-      // Bóng chân giữ nhân vật bám mặt đất.
-      ctx.fillStyle = "rgba(0,0,0,.34)";
+      // Bóng chân giữ nhân vật / thú cưỡi bám mặt đất.
+      ctx.fillStyle = "rgba(12, 24, 14, 0.36)";
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 0.8, walking ? 5.1 + footfall * 1.3 : 5.8, walking ? 1.05 + footfall * 0.3 : 1.25, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy + 1.2, mounted ? 8.2 : (walking ? 5.1 + footfall * 1.3 : 5.8), mounted ? 2.1 : (walking ? 1.05 + footfall * 0.3 : 1.25), 0, 0, Math.PI * 2);
       ctx.fill();
+      if (mounted) {
+        WorldArt.drawMount(ctx, sx, sy, actor, walking, walkPhase, facingScale);
+      }
       if (typeof ItemFX !== "undefined") {
         let glowTier = Number(actor?.glowTier ?? actor?.derivedStats?.glowTier);
         if (!Number.isFinite(glowTier)) {
@@ -1101,16 +1129,18 @@ const Render = {
     return text.length > max ? text.slice(0, max - 1) + "…" : text;
   },
 
-  playerNameTag(sx, sy, actor, color = "#fff") {
+  playerNameTag(sx, sy, actor, color = "#f6e96b") {
     const actorHeight = Number(actor?.animation?.height) || CFG.ACTOR_H;
-    const nameY = sy - actorHeight - 2.5;
-    const label = this.shortName(actor?.name || actor?.username);
+    const nameY = sy - actorHeight - 3;
+    const level = Math.max(1, Number(actor?.level ?? actor?.canhGioi?.stt ?? 1));
+    const baseName = this.shortName(actor?.name || actor?.username);
+    const label = `[Lv.${level}] ${baseName}`;
     ctx.save();
-    ctx.font = "bold 3.5px monospace";
+    ctx.font = "bold 3.8px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.lineWidth = 0.6;
-    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = "#140e08";
     ctx.strokeText(label, sx, nameY);
     ctx.fillStyle = color;
     ctx.fillText(label, sx, nameY);
@@ -1136,24 +1166,26 @@ const Render = {
       ctx.restore();
     }
     const slaughter = op.pkMode === "TAN_SAT";
-    ctx.font = "bold 3.5px monospace";
+    const otherMounted = typeof WorldArt !== "undefined"
+      && WorldArt.shouldShowMount(op, op.animUntil > Date.now() ? op.animState : (op.isMoving ? "walk" : "idle"), downed);
+    ctx.font = "bold 3.8px monospace";
     ctx.textAlign = "center";
-    ctx.lineWidth = 0.6;
-    ctx.strokeStyle = "#000";
-    const nameY = this.playerNameTag(sx, sy, op, downed ? "#9a9a9a" : (slaughter ? "#ff5a4e" : "#fff"));
+    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = "#140e08";
+    const nameY = this.playerNameTag(sx, sy - (otherMounted ? 5 : 0), op, downed ? "#b8b0a0" : (slaughter ? "#ff5a4e" : "#f6e96b"));
     if (downed) {
       // Dấu hiệu đã hạ gục đối phương: chữ đỏ "TRỌNG THƯƠNG" + đầu lâu trên thân.
       ctx.font = "bold 3.5px monospace";
       ctx.strokeText("TRỌNG THƯƠNG", sx, nameY - 5);
-      ctx.fillStyle = "#ff3b30";
+      ctx.fillStyle = "#ff5a4e";
       ctx.fillText("TRỌNG THƯƠNG", sx, nameY - 5);
       ctx.font = "5px monospace";
       ctx.fillText("☠", sx, sy - CFG.ACTOR_H * 0.35);
     } else if (slaughter || Number(op.hp) < Number(op.maxHp)) {
       const bw = CFG.ACTOR_W;
-      const barY = sy - (Number(op.animation?.height) || CFG.ACTOR_H) - 1;
-      ctx.fillStyle = "#111"; ctx.fillRect(sx - bw / 2, barY, bw, 2);
-      ctx.fillStyle = "#cc2222"; ctx.fillRect(sx - bw / 2, barY, bw * (Math.max(0, op.hp) / Math.max(1, op.maxHp || 1)), 2);
+      const barY = sy - (Number(op.animation?.height) || CFG.ACTOR_H) - (otherMounted ? 6 : 1);
+      ctx.fillStyle = "#1a120b"; ctx.fillRect(sx - bw / 2 - 0.5, barY - 0.5, bw + 1, 3);
+      ctx.fillStyle = "#d9483b"; ctx.fillRect(sx - bw / 2, barY, bw * (Math.max(0, op.hp) / Math.max(1, op.maxHp || 1)), 2);
     }
   },
 
@@ -1348,6 +1380,7 @@ const Render = {
     if (/armor|robe|pants|giap|quan|ao/.test(values)) return { col: 1, row: 0 };
     if (/boot|giay/.test(values)) return { col: 3, row: 0 };
     if (/ring|nhan/.test(values)) return { col: 0, row: 1 };
+    if (/mount|thu cuoi|ngua|toa ky|hoang ma|bach long|xich tho/.test(values)) return { col: 3, row: 0 };
     if (/stone|linh thach|spirit stone/.test(values)) return { col: 1, row: 1 };
     if (/shield|def|phong thu/.test(values)) return { col: 3, row: 1 };
     if (/amulet|talisman|belt|gem|tal|vong|dai|nguyen to/.test(values)) return { col: 2, row: 1 };
@@ -1539,13 +1572,15 @@ const Render = {
       while (text.length && ctx.measureText(text + "…").width > maxWidth) text = text.slice(0, -1);
       return text + "…";
     });
-    const labelWidth = Math.max(...labels.map((text) => ctx.measureText(text).width)) + padding * 2;
     const top = sy - 21 - labels.length * lineHeight;
-    ctx.fillStyle = "rgba(7,10,14,.65)";
-    ctx.fillRect(sx - labelWidth / 2, top - padding, labelWidth, labels.length * lineHeight + padding);
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 2.6 / scale;
+    ctx.strokeStyle = "#1a120b";
     labels.forEach((text, index) => {
-      ctx.fillStyle = parts && index === 0 ? "#dfc68b" : "#f3eddd";
-      ctx.fillText(text, sx, top + index * lineHeight);
+      const ly = top + index * lineHeight;
+      ctx.strokeText(text, sx, ly);
+      ctx.fillStyle = parts && index === 0 ? "#f6e96b" : "#fff7e2";
+      ctx.fillText(text, sx, ly);
     });
     const mark = typeof QuestUI !== "undefined" ? QuestUI.npcMarks.get(npc.id) : null;
     if (mark) {
@@ -1601,19 +1636,13 @@ const Render = {
       const bh = 8;
       const by = sy - 17;
 
-      ctx.fillStyle = "rgba(10, 16, 26, 0.78)";
-      ctx.strokeStyle = "rgba(240, 215, 127, 0.65)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(sx - bw / 2, by - bh / 2, bw, bh, 3);
-      } else {
-        ctx.rect(sx - bw / 2, by - bh / 2, bw, bh);
-      }
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = "#2b2117";
+      ctx.strokeStyle = "#f2d16b";
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(Math.round(sx - bw / 2), Math.round(by - bh / 2), Math.round(bw), bh);
+      ctx.strokeRect(Math.round(sx - bw / 2), Math.round(by - bh / 2), Math.round(bw), bh);
 
-      ctx.fillStyle = "#fff4d7";
+      ctx.fillStyle = "#fff7e2";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(label, sx, by + 0.5);

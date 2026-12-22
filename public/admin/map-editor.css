@@ -1,13 +1,13 @@
 :root {
-  --ink: #111813;
-  --panel: #18231c;
-  --panel-2: #202d24;
-  --line: #3a4b3d;
-  --paper: #d9d1b8;
-  --muted: #8d9b8c;
-  --gold: #c7a85b;
-  --jade: #67a67b;
-  --danger: #c66c61;
+  --ink: #1a2417;
+  --panel: #2b2117;
+  --panel-2: #3b2d1f;
+  --line: #7a5f3c;
+  --paper: #f6ecd5;
+  --muted: #cbbba0;
+  --gold: #f4d675;
+  --jade: #68b861;
+  --danger: #d95d4c;
 }
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
@@ -74,8 +74,8 @@ input[type="range"] { accent-color: var(--gold); padding: 0; width: 100%; grid-c
 .stage-head span { color: var(--muted); margin-left: 10px; font-size: 12px; }
 .legend { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
 .legend i { width: 10px; height: 10px; margin-left: 10px; }
-.legend .water { background: #315f79; }.legend .forest { background: #315d39; }.legend .mountain { background: #777369; }.legend .spawn { background: #d7b85d; border-radius: 50%; }
-.legend .npc { background: #8fd0ad; border: 1px solid #18231c; border-radius: 50%; }
+.legend .water { background: #2b7da8; }.legend .forest { background: #1f662d; }.legend .mountain { background: #8d7460; }.legend .spawn { background: #f4d675; border-radius: 50%; }
+.legend .npc { background: #8be680; border: 1px solid #1a120b; border-radius: 50%; }
 .canvas-scroll {
   min-width: 0; min-height: 0; overflow: auto; padding: 12px; background-color: #0e1510;
   background-image: linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px);

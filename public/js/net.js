@@ -767,6 +767,7 @@ const Net = {
         if (!op) return;
         if (typeof data.glowTier === "number") op.glowTier = data.glowTier;
         if (typeof data.enhanceMaxLevel === "number") op.enhanceMaxLevel = data.enhanceMaxLevel;
+        if (data.equipment && typeof data.equipment === "object") op.equipment = data.equipment;
       });
 
       // ── Monster Synchronization ──

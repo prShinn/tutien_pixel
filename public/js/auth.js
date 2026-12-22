@@ -143,14 +143,19 @@ const Auth = {
             }
           })()
         : playerData.equip_slot || null);
+    const rawEq = playerData.equipment && typeof playerData.equipment === "object" ? playerData.equipment : {};
     const equipment = {
-      weapon: parseEquipSlot(equipSource?.vuKhi || null),
-      armor: parseEquipSlot(equipSource?.ao || null),
-      boots: parseEquipSlot(equipSource?.giay || null),
-      hat: parseEquipSlot(equipSource?.mu || null),
-      gloves: parseEquipSlot(equipSource?.tay || null),
-      ring: parseEquipSlot(equipSource?.nhan || null),
-      amulet: parseEquipSlot(equipSource?.vong || null),
+      weapon: rawEq.weapon ?? parseEquipSlot(equipSource?.vuKhi || null),
+      armor: rawEq.armor ?? parseEquipSlot(equipSource?.ao || null),
+      pants: rawEq.pants ?? parseEquipSlot(equipSource?.quan || null),
+      boots: rawEq.boots ?? parseEquipSlot(equipSource?.giay || null),
+      hat: rawEq.hat ?? parseEquipSlot(equipSource?.mu || null),
+      gloves: rawEq.gloves ?? parseEquipSlot(equipSource?.tay || null),
+      ring: rawEq.ring ?? parseEquipSlot(equipSource?.nhan || null),
+      amulet: rawEq.amulet ?? parseEquipSlot(equipSource?.vong || null),
+      belt: rawEq.belt ?? parseEquipSlot(equipSource?.dai || null),
+      gem: rawEq.gem ?? parseEquipSlot(equipSource?.linhThach || null),
+      mount: rawEq.mount ?? parseEquipSlot(equipSource?.thuCuoi || null),
     };
     const rootObject = CFG.ROOTS.find((r) => r.id === playerData.linhCan);
     const rawSkills = (() => {

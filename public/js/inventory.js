@@ -229,7 +229,7 @@ const Inventory = {
 
   async unequip(item, slotKey) {
     if (!item || !authToken) return UI.log("Chưa kết nối máy chủ.", "system");
-    const slotMap = { weapon: "weapon", helmet: "hat", armor: "armor", gloves: "gloves", pants: "pants", boots: "boots", ring: "ring", amulet: "amulet", belt: "belt", gem: "gem" };
+    const slotMap = { weapon: "weapon", helmet: "hat", armor: "armor", gloves: "gloves", pants: "pants", boots: "boots", ring: "ring", amulet: "amulet", belt: "belt", gem: "gem", mount: "mount" };
     const result = await Net.mutate("POST", API.PATHS.player.unequipItem, { slot: slotMap[slotKey] || slotKey });
     if (!result?.player) return UI.log(result?.error || "Không thể tháo trang bị.", "system");
     Net.applyPlayerSnapshot(result.player, { render: false });

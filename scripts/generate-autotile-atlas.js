@@ -7,11 +7,11 @@ const SIZE = 8;
 const VARIANTS = 4;
 const TYPES = [0, 1, 2, 4, 7];
 const PALETTES = {
-  0: { base: "#3a7135", shade: "#2e5a2a", light: "#568a48", edge: "#b39a61", transition: "#746341", detail: "#a3bd6e" },
-  1: { base: "#70737d", shade: "#51545f", light: "#90939c", edge: "#454852", transition: "#626570", detail: "#b6b5aa" },
-  2: { base: "#24527b", shade: "#1a4167", light: "#39769b", edge: "#9bd1c5", transition: "#367394", detail: "#73b4c0" },
-  4: { base: "#665234", shade: "#4c3e29", light: "#806941", edge: "#a58b5c", transition: "#79613d", detail: "#c0aa77" },
-  7: { base: "#77613b", shade: "#5d4d32", light: "#968052", edge: "#594932", transition: "#74603e", detail: "#c4ad78" },
+  0: { base: "#3a7d38", shade: "#2c632c", light: "#4b9445", edge: "#a68c64", transition: "#6a7c45", detail: "#60ad52" },
+  1: { base: "#7c786e", shade: "#5b584f", light: "#9b9689", edge: "#4a443c", transition: "#6c685e", detail: "#bfb9a8" },
+  2: { base: "#2b7da8", shade: "#1f6188", light: "#419ac6", edge: "#c6ae7d", transition: "#3a8bb3", detail: "#8bd4e8" },
+  4: { base: "#9c8462", shade: "#806b4d", light: "#b49a74", edge: "#5c8743", transition: "#7e7c52", detail: "#ccb48c" },
+  7: { base: "#b09770", shade: "#8e7652", light: "#c7af86", edge: "#6e5a3e", transition: "#9c8462", detail: "#dac7a0" },
 };
 const DIRECTIONS = [
   { bit: 1, side: "north" }, { bit: 2, side: "east" },

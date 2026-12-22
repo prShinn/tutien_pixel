@@ -3,8 +3,8 @@
 const TILE = { GRASS: 0, STONE: 1, WATER: 2, WALL: 3, FLOOR: 4, TREE: 5, MOUNTAIN: 6, PLAZA: 7, EMPTY: -1 };
 const SOLID = new Set([TILE.WATER, TILE.WALL, TILE.TREE, TILE.MOUNTAIN]);
 const COLORS = {
-  0: "#426f3f", 1: "#716f67", 2: "#315f79", 3: "#332d2a",
-  4: "#756448", 5: "#315d39", 6: "#777369", 7: "#927b51", [-1]: "#202820",
+  0: "#3a7d38", 1: "#7c786e", 2: "#2b7da8", 3: "#7c614f",
+  4: "#9c8462", 5: "#1f662d", 6: "#8d7460", 7: "#b09770", [-1]: "#253b22",
 };
 const PALETTES = {
   ground: [[0, "Cỏ"], [1, "Đá"], [2, "Nước"], [4, "Đường đất"], [7, "Sân lát"]],
@@ -308,8 +308,8 @@ function drawObject(tile, x, y, px, py, size) {
 }
 
 const PREVIEW_RGB = {
-  0: [66, 111, 63], 1: [113, 111, 103], 2: [49, 95, 121], 3: [51, 45, 42],
-  4: [117, 100, 72], 5: [43, 91, 53], 6: [107, 104, 96], 7: [146, 123, 81],
+  0: [58, 125, 56], 1: [124, 120, 110], 2: [43, 125, 168], 3: [124, 97, 79],
+  4: [156, 132, 98], 5: [31, 102, 45], 6: [141, 116, 96], 7: [176, 151, 112],
 };
 const PREVIEW_AUTOTILE_SIZE = 8;
 const PREVIEW_AUTOTILE_VARIANTS = 4;

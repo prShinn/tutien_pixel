@@ -417,15 +417,28 @@
     const lootStatus = document.getElementById("loot-status");
     const lootDeleteBtn = document.getElementById("loot-delete-btn");
 
+    function updateLootShareBadges() {
+      if (!lootEntriesBox) return;
+      const rows = [...lootEntriesBox.querySelectorAll(".dynamic-row")];
+      const total = rows.reduce((sum, r) => sum + Math.max(0, Number(r.querySelector('[name="lootChance"]')?.value || 0)), 0);
+      rows.forEach((r) => {
+        const badge = r.querySelector("[data-loot-share]");
+        const val = Math.max(0, Number(r.querySelector('[name="lootChance"]')?.value || 0));
+        if (badge) badge.textContent = total > 0 ? `~${Math.round((val / total) * 1000) / 10}%` : "0%";
+      });
+    }
+
     function addLootEntryRow(itemId = "", chance = 0.25, min = 1, max = 1) {
       if (!lootEntriesBox || lootEntriesBox.children.length >= 50) return;
       const row = createDynamicRow(
         `<select name="lootItemId" class="loot-item-select" required>${buildItemOptions(itemId)}</select>`
-        + `<input name="lootChance" type="number" min="0.001" max="1" step="0.005" value="${Number(chance) || 0.1}" title="Xác suất (0..1)" required />`
+        + `<input name="lootChance" type="number" min="0.001" max="1" step="0.005" value="${Number(chance) || 0.1}" title="Trọng số / Xác suất (0..1)" required />`
         + `<input name="lootMin" type="number" min="1" max="99" value="${Number(min) || 1}" title="Min" required />`
-        + `<input name="lootMax" type="number" min="1" max="99" value="${Number(max) || 1}" title="Max" required />`,
+        + `<input name="lootMax" type="number" min="1" max="99" value="${Number(max) || 1}" title="Max" required />`
+        + `<span class="loot-share-pill" data-loot-share title="Tỷ lệ rơi tương đối trong bảng">~</span>`,
       );
       lootEntriesBox.appendChild(row);
+      updateLootShareBadges();
     }
 
     function resetLootForm(table = null) {
@@ -539,6 +552,10 @@
     });
     document.getElementById("loot-new-btn")?.addEventListener("click", () => resetLootForm(null));
     document.getElementById("loot-add-entry")?.addEventListener("click", () => addLootEntryRow("", 0.25, 1, 1));
+    lootEntriesBox?.addEventListener("input", () => updateLootShareBadges());
+    lootEntriesBox?.addEventListener("click", (e) => {
+      if (e.target?.closest?.(".dynamic-row-remove")) setTimeout(updateLootShareBadges, 0);
+    });
     lootList?.addEventListener("scroll", () => {
       if (lootState.loadingMore || !lootState.hasMore) return;
       if (lootList.scrollTop + lootList.clientHeight >= lootList.scrollHeight - 30) {

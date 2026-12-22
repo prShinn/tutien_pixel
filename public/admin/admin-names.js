@@ -10,7 +10,7 @@
     monsterType: { NORMAL: "Quái thường", ELITE: "Tinh anh", BOSS: "Boss" },
     skillType: { COMMON: "Phổ thông", MAGIC: "Phép thuật", PHYS: "Vật lý", SUPPORT: "Hỗ trợ" },
     effect: { armor_break: "Phá giáp", buff_atk: "Tăng công", buff_cast: "Tăng thi pháp", buff_crit: "Tăng chí mạng", buff_def: "Tăng thủ", buff_hp_regen: "Hồi máu liên tục", buff_mp_regen: "Hồi MP liên tục", buff_spd: "Tăng tốc", buff_vitals: "Hồi HP và MP", burn: "Thiêu đốt", poison: "Trúng độc", cleanse: "Hóa giải", curse: "Nguyền rủa", heal: "Hồi phục", passive: "Nội tại", restore_mp: "Hồi MP", root: "Trói chân", shield: "Hộ thuẫn", slow: "Làm chậm", stun: "Làm choáng" },
-    slot: { weapon: "Vũ khí", hat: "Nón", armor: "Giáp", pants: "Quần", boots: "Giày", gloves: "Găng", belt: "Đai lưng", ring: "Nhẫn", amulet: "Ngọc bội", gem: "Pháp bảo" },
+    slot: { weapon: "Vũ khí", hat: "Nón", armor: "Giáp", pants: "Quần", boots: "Giày", gloves: "Găng", belt: "Đai lưng", ring: "Nhẫn", amulet: "Ngọc bội", gem: "Pháp bảo", mount: "Thú cưỡi" },
     weaponKind: { sword: "Kiếm", blade: "Đao", spear: "Thương", hammer: "Búa", mace: "Chùy", bow: "Cung", crossbow: "Nỏ", staff: "Pháp trượng" },
     shop: { ALL: "Tất cả tiệm", EQUIPMENT: "Tiệm trang bị", ALCHEMY: "Tiệm đan dược", PREMIUM: "Kỳ Trân Các" },
     currency: { XU: "Xu", LINH_THACH: "Bạc" },
