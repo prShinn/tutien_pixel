@@ -520,10 +520,19 @@ function drawMap() {
   }
   if (editor.layer === "monster") {
     const x = $("monster-center-x").valueAsNumber, y = $("monster-center-y").valueAsNumber;
-    if (x >= 0 && x < editor.width && y >= 0 && y < editor.height) {
+    const formOpen = !$("monster-pack-form-wrap")?.hidden;
+    if (formOpen && Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x < editor.width && y >= 0 && y < editor.height) {
+      const previewRadius = Math.max(5, (Number($("monster-radius").value) || 5) * size);
+      const px = (x + .5) * size, py = (y + .5) * size;
+      ctx.save();
       ctx.strokeStyle = "#fff2a8";
-      ctx.lineWidth = 2;
-      ctx.strokeRect((x + .5) * size - 4, (y + .5) * size - 4, 8, 8);
+      ctx.fillStyle = "rgba(244, 214, 117, 0.16)";
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = Math.max(1.5, size * 0.7);
+      ctx.beginPath(); ctx.arc(px, py, previewRadius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeRect(px - 4, py - 4, 8, 8);
+      ctx.restore();
     }
   }
   for (const portal of editor.portals) {
@@ -654,6 +663,17 @@ function composeCollision() {
   return editor.ground.map((row, y) => row.map((tile, x) => editor.objects[y][x] >= 0 ? editor.objects[y][x] : tile));
 }
 
+function compactWorldMonsterDef(def) {
+  if (!def || typeof def !== "object") return def;
+  const copy = { ...def };
+  for (const key of ["img", "icon"]) {
+    if (typeof copy[key] === "string" && copy[key].startsWith("data:image/") && copy[key].length > 2048) {
+      delete copy[key];
+    }
+  }
+  return copy;
+}
+
 function mapPayload() {
   const realmMin = Number($("realm-min").value || 1);
   const realmMax = Number($("realm-max").value || 13);
@@ -675,7 +695,7 @@ function mapPayload() {
     spawnY: editor.spawnY,
     layers: { ground: editor.ground, objects: editor.objects, elevation: editor.elevation },
     portals: editor.portals,
-    monsters: editor.monsters,
+    monsters: (editor.monsters || []).map(compactWorldMonsterDef),
     monsterSpawns: editor.monsterSpawns,
     npcs: editor.npcs,
     rules: {
@@ -1079,22 +1099,108 @@ function renderMonsterSelectOptions() {
   renderMonsterPackList();
 }
 
+function editorSafeImg(source) {
+  if (typeof source !== "string") return "";
+  if (/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(source) && source.length <= 1000000) return source;
+  if (/^(?:\.\/|\/)?assets\/[A-Za-z0-9_/-]+\.(?:png|svg|webp)$/i.test(source)) return "/" + source.replace(/^(?:\.\/|\/)/, "");
+  return "";
+}
+
+function editorMonsterThumbHtml(def, extraClass = "monster-mini-thumb") {
+  const asset = editorSafeImg(def?.img) || editorSafeImg(def?.icon);
+  if (!asset) return `<span class="${extraClass} preview-placeholder" aria-hidden="true">🐺</span>`;
+  if (def?.animation?.kind === "grid") {
+    const cols = Math.max(1, Number(def.animation?.cols) || 4);
+    const rows = Math.max(1, Number(def.animation?.rows) || 4);
+    return `<span class="${extraClass} monster-mini-thumb-sheet" style="background-image:url('${asset}');background-size:${cols * 100}% ${rows * 100}%;" aria-hidden="true"></span>`;
+  }
+  return `<img class="${extraClass}" src="${asset}" alt="" loading="lazy" />`;
+}
+
+function updateMonsterStepUI() {
+  const bar = document.querySelector(".monster-step-bar");
+  const hint = $("monster-pick-hint");
+  const x = $("monster-center-x")?.valueAsNumber;
+  const y = $("monster-center-y")?.valueAsNumber;
+  const hasCoord = Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < editor.width && y < editor.height;
+  const hasMonster = Boolean($("monster-template")?.value && $("monster-template").value !== "__LOAD_MORE__");
+  if (bar) {
+    const steps = bar.querySelectorAll("span");
+    if (steps[0]) steps[0].classList.toggle("is-active", !hasMonster || !hasCoord);
+    if (steps[1]) steps[1].classList.toggle("is-active", hasMonster && !hasCoord);
+    if (steps[2]) steps[2].classList.toggle("is-active", hasMonster && hasCoord);
+  }
+  if (hint) {
+    hint.classList.toggle("is-picked", hasCoord);
+    hint.textContent = hasCoord
+      ? `Đã chọn vị trí (${x}, ${y}) — kiểm tra số lượng/bán kính rồi bấm "Lưu cấu hình".`
+      : "Bước 2: Nhấp chuột lên bản đồ để chọn vị trí đặt bãi quái.";
+  }
+}
+
+function openMonsterPackForm(mode = "create") {
+  const wrap = $("monster-pack-form-wrap");
+  if (wrap) wrap.hidden = false;
+  const title = $("monster-form-title");
+  if (title) title.textContent = mode === "edit" ? "Chỉnh sửa bãi quái" : "Thêm bãi quái mới";
+  const delBtn = $("delete-monster-pack");
+  if (delBtn) delBtn.hidden = mode !== "edit";
+  updateMonsterStepUI();
+  requestDraw();
+}
+
+function closeMonsterPackForm() {
+  const wrap = $("monster-pack-form-wrap");
+  if (wrap) wrap.hidden = true;
+  editor.selectedMonsterPackId = null;
+  renderMonsterPackList();
+  requestDraw();
+}
+
+function setEditorMode(mode = "full") {
+  const isMonster = mode === "monster";
+  document.body?.classList?.toggle("monster-focus-mode", isMonster);
+  $("mode-full-editor")?.classList.toggle("active", !isMonster);
+  $("mode-full-editor")?.setAttribute("aria-selected", String(!isMonster));
+  $("mode-monster-focus")?.classList.toggle("active", isMonster);
+  $("mode-monster-focus")?.setAttribute("aria-selected", String(isMonster));
+  if (isMonster) {
+    editor.layer = "monster";
+    const tabs = $("layer-tabs");
+    if (tabs) {
+      for (const btn of tabs.querySelectorAll("button")) btn.classList.toggle("active", btn.dataset.layer === "monster");
+    }
+    renderPalette();
+    requestDraw();
+  }
+}
+
 function updateMonsterTemplateMeta() {
   const select = $("monster-template");
   const infoEl = $("monster-template-info");
+  const thumbEl = $("monster-template-thumb");
   if (!select || !infoEl) return;
   const val = select.value;
   if (!val || val === "__LOAD_MORE__") {
     infoEl.textContent = "Chưa chọn quái";
+    if (thumbEl) thumbEl.outerHTML = '<span id="monster-template-thumb" class="monster-mini-thumb preview-placeholder" aria-hidden="true">🐺</span>';
+    updateMonsterStepUI();
     return;
   }
   const m = editor.monsterCatalog.find((item) => String(item.code || item.id) === val)
     || editor.monsters.find((item) => String(item.code || item.id) === val);
   if (!m) {
     infoEl.textContent = globalThis.AdminNames?.name("monster", val) ?? val;
+    if (thumbEl) thumbEl.outerHTML = '<span id="monster-template-thumb" class="monster-mini-thumb preview-placeholder" aria-hidden="true">🐺</span>';
+    updateMonsterStepUI();
     return;
   }
-  infoEl.textContent = `${m.name} · Cấp ${m.level || 1} · Hệ ${m.linhCan || "KIM"} · HP: ${m.hp || m.maxHp || 90} · ATK: ${m.atk || 9} · DEF: ${m.def || 2}`;
+  infoEl.textContent = `${m.name} · Cấp ${m.level || 1} · Hệ ${globalThis.AdminNames?.label("linhCan", m.linhCan || "KIM") ?? (m.linhCan || "KIM")} · HP ${m.hp || m.maxHp || 90} · ATK ${m.atk || 9}`;
+  if (thumbEl) {
+    const html = editorMonsterThumbHtml(m, "monster-mini-thumb").replace(/^(<span|<img)\b/, '$1 id="monster-template-thumb"');
+    thumbEl.outerHTML = html;
+  }
+  updateMonsterStepUI();
 }
 
 function resetMonsterPackForm() {
@@ -1131,27 +1237,32 @@ function selectMonsterPack(packId) {
   $("monster-chase").value = pack.chaseDurationMs;
   $("delete-monster-pack").disabled = false;
   updateMonsterTemplateMeta();
+  openMonsterPackForm("edit");
   renderMonsterPackList();
   requestDraw();
 }
 
 function renderMonsterPackList() {
   const host = $("monster-pack-list");
+  const countPill = $("monster-pack-count");
+  if (countPill) countPill.textContent = `${editor.monsterSpawns.length} bãi`;
   if (!host) return;
   if (!editor.monsterSpawns.length) {
-    host.innerHTML = '<p class="hint">Map chưa có bãi quái. Chọn loại quái rồi nhấp lên bản đồ để đặt bãi; kéo vòng tròn để dời bãi.</p>';
+    host.innerHTML = '<p class="hint">Map chưa có bãi quái. Bấm <b>+ Thêm bãi quái</b> để bắt đầu cấu hình.</p>';
     return;
   }
   host.innerHTML = "";
-  // Sắp theo cấp để dễ soát độ khó tăng dần trên map.
   const sorted = editor.monsterSpawns.map((pack) => ({ pack, monster: monsterDef(pack.templateId) }))
     .sort((a, b) => Number(a.monster?.level || 0) - Number(b.monster?.level || 0));
   for (const { pack, monster } of sorted) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `portal-item${pack.packId === editor.selectedMonsterPackId ? " active" : ""}`;
+    button.className = `monster-pack-card${pack.packId === editor.selectedMonsterPackId ? " active" : ""}`;
     const kind = { ELITE: " · Tinh anh", BOSS: " · BOSS" }[String(monster?.type || "").toUpperCase()] || "";
-    button.textContent = `Lv${monster?.level ?? "?"} ${monster?.name || (globalThis.AdminNames?.name("monster", pack.templateId) ?? pack.templateId)}${kind} ×${pack.count} · (${pack.centerX}, ${pack.centerY})`;
+    const title = `Lv.${monster?.level ?? "?"} ${monster?.name || (globalThis.AdminNames?.name("monster", pack.templateId) ?? pack.templateId)}${kind}`;
+    button.innerHTML = `${editorMonsterThumbHtml(monster)}`
+      + `<span class="monster-pack-card-copy"><b>${mapPackEscape(title)}</b><small>Vị trí (${Number(pack.centerX)}, ${Number(pack.centerY)}) · Bán kính ${Number(pack.radius || 5)}</small></span>`
+      + `<span class="monster-pack-qty">×${Number(pack.count || 1)}</span>`;
     button.addEventListener("click", () => selectMonsterPack(pack.packId));
     host.appendChild(button);
   }
@@ -1207,9 +1318,10 @@ function saveMonsterPack() {
   if (index >= 0) editor.monsterSpawns[index] = pack;
   else editor.monsterSpawns.push(pack);
 
+  const compactDef = compactWorldMonsterDef(definition);
   const definitionIndex = editor.monsters.findIndex((item) => String(item.code || item.id) === templateId);
-  if (definitionIndex >= 0) editor.monsters[definitionIndex] = definition;
-  else editor.monsters.push(definition);
+  if (definitionIndex >= 0) editor.monsters[definitionIndex] = compactDef;
+  else editor.monsters.push(compactDef);
 
   editor.rules.monsterPacksOnly = true;
   editor.selectedMonsterPackId = packId;
@@ -1264,7 +1376,7 @@ function isPackTile(x, y) {
   return ground !== undefined && !obstacles.includes(ground) && !obstacles.includes(object);
 }
 
-// Nhấp lên bãi có sẵn = chọn + bắt đầu kéo; nhấp chỗ trống = đặt ngay bãi mới với loại quái đang chọn.
+// Nhấp lên bãi có sẵn = chọn + bắt đầu kéo; nhấp chỗ trống khi form đang mở = đặt vị trí preview để người dùng kiểm tra rồi bấm Lưu cấu hình.
 function monsterPointerDown(x, y) {
   const hit = packAt(x, y);
   if (hit) {
@@ -1273,17 +1385,20 @@ function monsterPointerDown(x, y) {
     editor.packMoved = false;
     return;
   }
-  $("monster-center-x").value = x;
-  $("monster-center-y").value = y;
-  const templateId = $("monster-template").value;
-  if (!templateId || templateId === "__LOAD_MORE__") {
-    setStatus("Chọn loại quái trước, rồi nhấp lên bản đồ để đặt bãi.", "error");
-    requestDraw();
+  const formOpen = !$("monster-pack-form-wrap")?.hidden;
+  if (!formOpen) {
+    setStatus("Bấm '+ Thêm bãi quái' để cấu hình và đặt bãi quái mới lên bản đồ.", "ok");
     return;
   }
-  editor.selectedMonsterPackId = null;
-  $("monster-pack-id").value = "";
-  try { saveMonsterPack(); } catch (error) { setStatus(error.message, "error"); window.showToast?.(error.message, "error"); }
+  if (!isPackTile(x, y)) {
+    setStatus("Ô này không đi được (sông, tường, cây hoặc núi). Hãy chọn ô đất trống.", "error");
+    return;
+  }
+  $("monster-center-x").value = x;
+  $("monster-center-y").value = y;
+  updateMonsterStepUI();
+  setStatus(`Đã chọn vị trí (${x}, ${y}) — bấm "Lưu cấu hình" để lưu bãi quái.`, "ok");
+  requestDraw();
 }
 
 function monsterDragTo(x, y) {
@@ -1400,6 +1515,7 @@ async function loadMap() {
   refreshPortalTargets();
   renderPortalList();
   resetMonsterPackForm();
+  closeMonsterPackForm();
   resetNpcForm();
   renderValidation(world.validation);
   setStatus(`Đã mở ${world.tenMap || world.code}`, "ok");
@@ -1707,10 +1823,20 @@ $("map-pack-count").addEventListener("input", () => {
 $("new-portal").addEventListener("click", resetPortalForm);
 $("save-portal").addEventListener("click", () => savePortalLink().catch((error) => setStatus(error.message, "error")));
 $("delete-portal").addEventListener("click", () => deletePortal().catch((error) => setStatus(error.message, "error")));
+$("mode-full-editor")?.addEventListener("click", () => setEditorMode("full"));
+$("mode-monster-focus")?.addEventListener("click", () => setEditorMode("monster"));
+$("map-list")?.addEventListener("change", () => {
+  if (document.body?.classList?.contains("monster-focus-mode") && $("map-list").value) {
+    loadMap().catch((error) => setStatus(error.message, "error"));
+  }
+});
 $("new-monster-pack").addEventListener("click", () => {
   resetMonsterPackForm();
+  openMonsterPackForm("create");
   $("layer-tabs").querySelector('[data-layer="monster"]')?.click();
+  setStatus("Bước 2: Chọn loại quái rồi nhấp lên bản đồ để đặt vị trí.", "ok");
 });
+$("cancel-monster-pack")?.addEventListener("click", closeMonsterPackForm);
 $("quick-save-map-monster")?.addEventListener("click", () => saveMap().catch((error) => setStatus(error.message, "error")));
 
 const debouncedMonsterSearch = debounce(() => {
@@ -1744,9 +1870,23 @@ $("monster-panel")?.addEventListener("click", () => {
   }
 });
 
-for (const id of ["monster-center-x", "monster-center-y"]) $(id).addEventListener("input", () => { editor.dirty = true; requestDraw(); });
-$("save-monster-pack").addEventListener("click", () => { try { saveMonsterPack(); } catch (error) { setStatus(error.message, "error"); window.showToast?.(error.message, "error"); } });
-$("delete-monster-pack").addEventListener("click", deleteMonsterPack);
+for (const id of ["monster-center-x", "monster-center-y", "monster-radius"]) $(id).addEventListener("input", () => { editor.dirty = true; updateMonsterStepUI(); requestDraw(); });
+$("save-monster-pack").addEventListener("click", async () => {
+  try {
+    saveMonsterPack();
+    if (editor.currentCode) {
+      await saveMap();
+    }
+    closeMonsterPackForm();
+  } catch (error) {
+    setStatus(error.message, "error");
+    window.showToast?.(error.message, "error");
+  }
+});
+$("delete-monster-pack").addEventListener("click", () => {
+  deleteMonsterPack();
+  closeMonsterPackForm();
+});
 $("new-npc").addEventListener("click", () => {
   resetNpcForm();
   $("layer-tabs").querySelector('[data-layer="npc"]').click();
@@ -1849,15 +1989,62 @@ async function initializeMapEditorData() {
     }
   }
   if (query.has("monster") || focusPanel === "#monster-panel") {
-    const monsterTab = $("layer-tabs")?.querySelector('[data-layer="monster"]');
-    if (monsterTab) monsterTab.click();
+    setEditorMode("monster");
     const panel = $("monster-panel");
     if (panel) panel.scrollIntoView({ block: "start" });
+    if (query.has("monster")) {
+      resetMonsterPackForm();
+      openMonsterPackForm("create");
+    }
   } else if (focusPanel === "#npc-panel") {
     const npcTab = $("layer-tabs")?.querySelector('[data-layer="npc"]');
     if (npcTab) npcTab.click();
     const panel = $("npc-panel");
     if (panel) panel.scrollIntoView({ block: "start" });
+  }
+}
+
+if (typeof AdminSearchSelect !== "undefined") {
+  AdminSearchSelect.init(document);
+  if (typeof AdminSearchSelect.createContentFetcher === "function") {
+    const mapMonsterFetcher = AdminSearchSelect.createContentFetcher({
+      collection: "monsters",
+      includeEmptyOption: { value: "", label: "— Chọn loại quái —" },
+      extraFilter: (m) => {
+        const rootFilter = $("monster-root-filter")?.value || "";
+        return !rootFilter || String(m.linhCan || "KIM").toUpperCase() === rootFilter;
+      },
+      onBatch: (rows) => {
+        const catMap = new Map((editor.monsterCatalog || []).map((m) => [String(m.code || m.id), m]));
+        for (const m of rows) catMap.set(String(m.code || m.id), m);
+        editor.monsterCatalog = [...catMap.values()];
+      },
+      mapItem: (m) => {
+        const id = String(m.code || m.id || "");
+        const root = m.linhCan || "KIM";
+        const typeLabel = m.type === "BOSS" ? "BOSS" : m.type === "ELITE" ? "Tinh anh" : "Thường";
+        return {
+          value: id,
+          label: `[Lv.${m.level || 1}] ${m.name || id}`,
+          meta: `${globalThis.AdminNames?.label("linhCan", root) ?? root} · ${typeLabel} · HP ${m.hp || m.maxHp || 90}`,
+          thumb: editorSafeImg(m.img) || editorSafeImg(m.icon),
+          isGridSheet: m.animation?.kind === "grid",
+          cols: m.animation?.cols || 4,
+          rows: m.animation?.rows || 4,
+        };
+      },
+    });
+    const mapQuestFetcher = AdminSearchSelect.createContentFetcher({
+      collection: "quests",
+      includeEmptyOption: { value: "", label: "-- Không khóa cổng --" },
+      mapItem: (q) => ({
+        value: String(q.id || ""),
+        label: q.title || q.name || String(q.id || ""),
+        meta: q.category || "",
+      }),
+    });
+    AdminSearchSelect.registerRemote("#monster-template", mapMonsterFetcher);
+    AdminSearchSelect.registerRemote("#portal-required-quest", mapQuestFetcher);
   }
 }
 // Cổng khóa theo nhiệm vụ: chọn theo tên; mã đang lưu mà không còn trong danh sách vẫn giữ để không mất khóa.

@@ -36,7 +36,7 @@ const Combat = {
   PROFESSION_RANGE: {
     MELEE: { basic: 20, skill: { lo: 3, hi: 5, min: 35, max: 40 } },
     ARCHER: { basic: 65, skill: { lo: 10, hi: 14, min: 84.5, max: 104 } },
-    MAGE: { basic: 71.5, skill: { lo: 8, hi: 10, min: 104, max: 117 } },
+    MAGE: { basic: 57.2, skill: { lo: 8, hi: 10, min: 83.2, max: 93.6 } },
   },
 
   skillRange(skill, player = S.player) {

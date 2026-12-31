@@ -45,7 +45,8 @@
         if (pixelImage !== undefined) {
           delete record.img;
           if (pixelImage) {
-            if (typeof pixelImage !== "string" || pixelImage.length > 24000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(pixelImage)) {
+            const maxPngLen = collection === "monsters" ? 950000 : 24000;
+            if (typeof pixelImage !== "string" || pixelImage.length > maxPngLen || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(pixelImage)) {
               throw new Error("Ảnh pixel cần là PNG hợp lệ và không vượt giới hạn dung lượng.");
             }
             record.img = pixelImage;

@@ -48,6 +48,7 @@ const NPC_SPRITE_BY_ID = Object.freeze({
   npc_thuong_nhan: { src: "./assets/characters/npc-town-merchant-v2.png", row: 0 },
   npc_giao_dau: { src: NPC_ROLE_ATLAS_URL, row: 2 },
   npc_tien_tram: { src: NPC_ROLE_ATLAS_URL, row: 3 },
+  npc_lam_tuan_su: { src: NPC_ROLE_ATLAS_URL, row: 3 },
   npc_an_cu: { src: "./assets/characters/npc-elder-guide-v2.png", row: 0 },
 });
 const AUTOTILE_DIRECTIONS = [
@@ -352,7 +353,7 @@ const Render = {
       drawables.push({ y, order: 0, sequence: drawOrder++, draw: () => Render.groundLoot(drop, cx, cy) });
     }
     for (const npc of S.npcs) {
-      drawables.push({ y: Number(npc.py) + 10, order: 1, sequence: drawOrder++, draw: () => Render.npc(npc, cx, cy) });
+      drawables.push({ y: Number(npc.py), order: 1, sequence: drawOrder++, draw: () => Render.npc(npc, cx, cy) });
     }
     const monsterRenderNow = Date.now();
     for (const monster of S.monsters) {
@@ -655,8 +656,8 @@ const Render = {
   _weaponStyles: new WeakMap(),
   _weaponKinds: Object.freeze({
     sword: "sword", blade: "saber", saber: "saber", spear: "spear", staff: "staff",
-    rod: "staff", wand: "wand", book: "book", bow: "bow", crossbow: "crossbow", hammer: "heavy", mace: "heavy",
-    club: "heavy", fist: "fist",
+    rod: "staff", wand: "wand", book: "book", bow: "bow", crossbow: "crossbow", hammer: "hammer", mace: "mace",
+    club: "mace", fist: "fist",
   }),
 
   weaponAttackStyle(actor) {
@@ -680,7 +681,8 @@ const Render = {
     else if (/cung|bow/.test(identity)) style = "bow";
     else if (/spear|qiang|(?:^|[\s_])thuong(?:$|[\s_])/.test(identity)) style = "spear";
     else if (/truong|staff|rod/.test(identity) || /(^|\s|_)con(_|\s|$)/.test(code)) style = "staff";
-    else if (/chuy|bua|hammer|mace|dia_cui|gay_go|club/.test(identity)) style = "heavy";
+    else if (/chuy|gay_gai|mace|club|dia_cui/.test(identity)) style = "mace";
+    else if (/bua|hammer/.test(identity)) style = "hammer";
     else if (/dao|saber|cleaver/.test(identity)) style = "saber";
     this._weaponStyles.set(weapon, style);
     return style;
@@ -688,18 +690,21 @@ const Render = {
 
   // Hand centers measured on the built-in sheets, as fractions of each frame.
   _heldWeaponHands: {
-    male: { idle: [0.66, 0.75], walk: [[0.68, 0.66], [0.64, 0.60], [0.65, 0.65], [0.64, 0.60]], strike: [0.81, 0.50] },
-    female: { idle: [0.73, 0.77], walk: [[0.71, 0.63], [0.66, 0.60], [0.67, 0.64], [0.66, 0.59]], strike: [0.80, 0.50] },
+    male: { idle: [0.68, 0.70], walk: [[0.67, 0.65], [0.65, 0.62], [0.67, 0.65], [0.65, 0.62]], strike: [0.78, 0.52] },
+    female: { idle: [0.71, 0.71], walk: [[0.70, 0.64], [0.67, 0.61], [0.69, 0.64], [0.67, 0.61]], strike: [0.77, 0.52] },
   },
 
-  // Nâng vũ khí so với tay nhân vật (px): kiếm giữ nguyên, cung/nỏ/trượng nâng nửa mức.
+  // Nâng vũ khí so với tay nhân vật (px): sprite pixel đã căn đúng tâm tay cầm (gripX, gripY).
   weaponLift(style) {
-    if (style === "sword") return 0;
-    if (style === "bow" || style === "crossbow" || style === "staff") return 1.5;
-    return 3;
+    if (style === "bow" || style === "crossbow") return 0.5;
+    return 0;
   },
 
   drawHeldWeapon(pivotX,pivotY, actor, style, tint, attackProgress, reduceMotion, mirrored = false) {
+    if (typeof WorldArt !== "undefined" && typeof WorldArt.drawHeldWeapon === "function") {
+      WorldArt.drawHeldWeapon(ctx, pivotX, pivotY, actor, style, tint, attackProgress, reduceMotion, mirrored);
+      return;
+    }
     const attacking = attackProgress !== null;
     if (style === "fist" && !attacking) return;
     const progress = attacking && reduceMotion ? 0.48 : (attackProgress ?? 0);
@@ -935,7 +940,7 @@ const Render = {
     const attackMotion = !reduceMotion && activeAction === "attack" ? Math.sin(attackProgress * Math.PI) : 0;
     const facingX = actor?.direction === "left" ? -1 : actor?.direction === "right" ? 1 : 0;
     const facingY = actor?.direction === "up" ? -1 : actor?.direction === "down" ? 1 : 0;
-    const attackLean = { sword: 0.035, saber: 0.045, staff: -0.025, wand: -0.025, book: -0.025, heavy: 0.075, spear: -0.035, bow: 0.02, crossbow: 0.02, fist: 0.06 }[weaponStyle];
+    const attackLean = { sword: 0.035, saber: 0.045, staff: -0.025, wand: -0.025, book: -0.025, heavy: 0.075, hammer: 0.075, mace: 0.07, spear: -0.035, bow: 0.02, crossbow: 0.02, fist: 0.06 }[weaponStyle] || 0;
     const idleBlinkPhase = now % 2800;
     const spriteColumns = actor?.animation?.kind === "grid"
       ? Math.max(1, Math.floor(Number(actor.animation.cols) || 4))
@@ -1539,23 +1544,32 @@ const Render = {
     const sx = npc.px - cx, sy = npc.py - cy;
     const ds = this.displayScale();
     if (sx < -50 || sx > (cW / ds) + 50 || sy < -50 || sy > (cH / ds) + 50) return;
-    ctx.fillStyle = "rgba(0,0,0,.32)";
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "rgba(12, 24, 14, 0.36)";
     ctx.beginPath();
-    ctx.ellipse(Math.round(sx), Math.round(sy + 7), 8, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(Math.round(sx), Math.round(sy + 1.2), 6.2, 1.4, 0, 0, Math.PI * 2);
     ctx.fill();
     const sprite = NPC_SPRITE_BY_ID[String(npc.id || "").toLowerCase()] || NPC_SPRITE_BY_ID.npc_huong_dan;
     const customImage = typeof npc.img === "string"
       && /^(?:\.\/|\/)?assets\/(?:npcs\/|characters\/npc-)[a-zA-Z0-9_/-]+\.png$/.test(npc.img)
       ? npc.img : null;
-    const atlas = customImage || sprite.src;
     const frame = Math.floor(Date.now() / 620) % 4;
-    const drawn = this.drawSprite(atlas, sx, sy - 5, 20, 28, { col: frame, row: customImage ? 0 : sprite.row, cols: 4, rows: 4 });
+    let drawn = false;
+    if (customImage) {
+      drawn = this.drawSprite(customImage, sx, sy - 10, 16, 18, { col: frame, row: 0, cols: 4, rows: 4 });
+    } else if (typeof WorldArt !== "undefined" && typeof WorldArt.drawNpc === "function") {
+      drawn = WorldArt.drawNpc(ctx, sx, sy, npc, Date.now(), this._prefersReducedMotion);
+    } else {
+      drawn = this.drawSprite(sprite.src, sx, sy - 10, 16, 18, { col: frame, row: sprite.row, cols: 4, rows: 4 });
+    }
     if (!drawn) {
       ctx.fillStyle = npc.color || "#88aacc";
-      ctx.fillRect(Math.round(sx - 7), Math.round(sy - 13), 14, 20);
+      ctx.fillRect(Math.round(sx - 6), Math.round(sy - 16), 12, 17);
     }
+    ctx.restore();
     const label = String(npc.name || "NPC");
-    const parts = label.match(/^(Trưởng Thôn|Thợ Rèn|Dược Sư|Thương Nhân|Giáo Đầu|Tiên Trạm)\s+(.+)$/i);
+    const parts = label.match(/^(Trưởng Thôn|Thợ Rèn|Dược Sư|Thương Nhân|Giáo Đầu|Vệ Sĩ|Lâm Tuần Sứ|Tu Sĩ|Tiên Trạm)\s+(.+)$/i);
     const lines = parts ? [parts[1], parts[2]] : [label];
     const scale = Math.max(1, Number(CFG.DS) || 1);
     const fontSize = (cW < 600 ? 10 : 11) / scale;
@@ -1572,7 +1586,7 @@ const Render = {
       while (text.length && ctx.measureText(text + "…").width > maxWidth) text = text.slice(0, -1);
       return text + "…";
     });
-    const top = sy - 21 - labels.length * lineHeight;
+    const top = sy - 20 - labels.length * lineHeight;
     ctx.lineJoin = "round";
     ctx.lineWidth = 2.6 / scale;
     ctx.strokeStyle = "#1a120b";

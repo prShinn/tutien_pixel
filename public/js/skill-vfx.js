@@ -238,7 +238,8 @@ const SkillVFX = {
       : (this.allowedForms.has(normalized?.vfxForm) ? normalized.vfxForm : (this.forms[code] || (isLightningShield ? "thunder-shield" : this.fallbackForm(normalized))));
     const tier = Math.max(1, Number(normalized?.tier || 1));
     // The Admin catalog has the raw BE radius, while gameplay uses the mapped field.
-    const areaRadius = Number(normalized?.aoeR ?? normalized?.dienRong ?? 0);
+    const areaUnits = Number(normalized?.aoeR ?? normalized?.dienRong ?? 0);
+    const areaRadiusPx = Number(normalized?.aoeRadius || 0);
     const basePalette = this.palette[customRoot] || this.palette.COMMON;
     const colors = custom.colors && typeof custom.colors === "object" ? custom.colors : {};
     const requestedDuration = Number(custom.durationMs);
@@ -248,8 +249,9 @@ const SkillVFX = {
       form,
       effect,
       tier,
-      aoe: Boolean(normalized?.aoe || areaRadius > 0),
-      aoeR: areaRadius,
+      aoe: Boolean(normalized?.aoe || areaUnits > 0 || areaRadiusPx > 0),
+      aoeR: areaUnits,
+      aoeRadius: areaRadiusPx,
       category: String(normalized?.category || "ACTIVE").toUpperCase(),
       label: String(custom.label || this.labels[form] || normalized?.name || "Thần thông").slice(0, 60),
       durationMs: Number.isFinite(requestedDuration) && requestedDuration > 0
@@ -458,10 +460,13 @@ const SkillVFX = {
     } else {
       // Area damage can hit multiple enemies but the cast has one visual center.
       const visualTargets = mode === "impact" && profile.aoe ? targets.slice(0, 1) : targets;
-      if (mode === "impact" && profile.aoe && profile.aoeR > 0 && targets[0] && !this.customImpactForms.has(profile.form)) {
-        // Vòng vùng ảnh hưởng đúng bán kính BE (dienRong × SKILL_RANGE_SCALE ô) + tia đánh trúng từng mục tiêu phụ.
-        this.drawAreaRing(targets[0], profile.aoeR * this.areaRadiusScale, palette, progress);
-        for (const extra of targets.slice(1)) this.drawBurst(extra, palette, progress, 1, 0, 0.75);
+      if (mode === "impact" && profile.aoe && targets[0]) {
+        const hitRadius = this.areaRadius(profile.aoeR, profile.aoeRadius);
+        if (hitRadius > 0 && !this.customImpactForms.has(profile.form)) {
+          this.drawAreaRing(targets[0], hitRadius, palette, progress);
+        }
+        // Always show impact bursts on every secondary target damaged by the AOE.
+        for (const extra of targets.slice(1)) this.drawBurst(extra, palette, progress, 1, 0, 0.78);
       }
       for (const target of visualTargets) {
         if (mode === "basic-attack" && profile.form === "slash") this.drawMelee(origin, target, palette, progress, target, profile.tier);
@@ -715,7 +720,7 @@ const SkillVFX = {
   // Hỏa Yểm / Hỏa Vực: thiêu cháy cả vùng (đúng bán kính trúng BE): đất cháy xém + nhiều lưỡi lửa bập bùng
   // phân bố đều trong vùng + tàn lửa bay lên. Số lưỡi lửa có giới hạn để máy yếu vẫn 60 FPS.
   drawFlameField(point, palette, progress, profile) {
-    const R = Math.max(8, Number(profile.aoeR || 1.5) * this.areaRadiusScale);
+    const R = Math.max(8, this.areaRadius(profile.aoeR || 1.5, profile.aoeRadius));
     const ignite = Math.min(1, progress / 0.22);
     const fade = progress < 0.75 ? 1 : Math.max(0, (1 - progress) / 0.25);
     ctx.save();
@@ -987,8 +992,19 @@ const SkillVFX = {
     this.colorStamp(point.x, point.y - 5, 5, palette.accent, 0.95);
   },
 
-  // Khớp SKILL_RANGE_SCALE ở BE (src/realtime/gameplay-service.js): bán kính trúng = dienRong × 6 ô.
-  areaRadiusScale: 6,
+  // Khớp SKILL_AOE_BASE_RADIUS / SKILL_AOE_STEP ở BE (src/realtime/gameplay-service.js):
+  // bán kính trúng = 12 + dienRong × 10 ô.
+  areaBaseRadius: 12,
+  areaRadiusStep: 10,
+  areaRadiusScale: 10,
+
+  areaRadius(aoeR, overrideRadius = 0) {
+    const exact = Number(overrideRadius || 0);
+    if (Number.isFinite(exact) && exact > 0) return exact;
+    const units = Number(aoeR || 0);
+    if (Number.isFinite(units) && units > 0) return this.areaBaseRadius + units * this.areaRadiusStep;
+    return 0;
+  },
 
   drawAreaRing(point, radius, palette, progress) {
     if (!point || !(radius > 0)) return;

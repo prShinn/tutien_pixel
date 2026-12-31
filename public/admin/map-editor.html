@@ -4,11 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Thiên Địa Đồ · Map Admin</title>
-    <link rel="stylesheet" href="/admin/map-editor.css?v=9" />
+    <link rel="stylesheet" href="/admin/map-editor.css?v=10" />
     <link rel="stylesheet" href="/admin/admin-auth.css?v=3" />
-    <link rel="stylesheet" href="/admin/admin.css?v=10" />
+    <link rel="stylesheet" href="/admin/admin.css?v=12" />
+    <link rel="stylesheet" href="/admin/searchable-select.css?v=1" />
   </head>
-  <body>
+  <body class="map-editor-body">
     <dialog id="admin-auth-dialog" class="admin-auth-dialog" aria-labelledby="admin-auth-title">
       <form id="admin-auth-form" class="admin-auth-form">
         <span class="eyebrow">QUYỀN QUẢN TRỊ</span>
@@ -26,6 +27,10 @@
     </dialog>
     <nav class="editor-nav" aria-label="Điều hướng Map Editor">
       <a id="back-to-admin" href="/admin">← Quản lý Admin</a>
+      <div class="mode-switcher" role="tablist" aria-label="Chế độ biên tập">
+        <button id="mode-full-editor" type="button" class="mode-tab active" role="tab" aria-selected="true">🗺 Biên tập map</button>
+        <button id="mode-monster-focus" type="button" class="mode-tab" role="tab" aria-selected="false">♞ Bãi quái theo map</button>
+      </div>
       <a href="#map-stage">Bản đồ</a>
       <a href="#map-inspector">Công cụ</a>
       <a class="editor-actions-link" href="#map-actions">Mở / Lưu</a>
@@ -132,59 +137,93 @@
         </section>
 
         <section id="monster-panel">
-          <div class="panel-head-flex" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <h2 style="margin:0;">04 · Cấu hình bãi quái</h2>
-            <button id="quick-save-map-monster" class="ghost" type="button" title="Lưu toàn bộ thay đổi map vào MySQL" style="font-size:12px;padding:4px 10px;color:#7ee096;border-color:rgba(126,224,150,0.4);">💾 Lưu map</button>
+          <div class="panel-head-flex monster-panel-header">
+            <div>
+              <h2 style="margin:0;">04 · Bãi quái trên map</h2>
+              <small id="monster-pack-count" class="monster-count-pill">0 bãi</small>
+            </div>
+            <div class="monster-header-actions">
+              <button id="new-monster-pack" class="primary" type="button">+ Thêm bãi quái</button>
+              <button id="quick-save-map-monster" class="ghost" type="button" title="Lưu toàn bộ thay đổi map vào MySQL">💾 Lưu map</button>
+            </div>
           </div>
-          <p class="hint">Mở map, chọn quái, rồi nhấp chuột lên bản đồ để đặt tâm X/Y. Bấm "Lưu bãi quái" rồi bấm "Lưu map" để lưu vào MySQL.</p>
-          <div class="field-pair">
-            <label>Tìm kiếm quái
-              <input id="monster-search-input" placeholder="Tên quái, hệ, cấp…" autocomplete="off" />
-            </label>
-            <label>Linh căn ngũ hành
-              <select id="monster-root-filter">
-                <option value="">Tất cả hệ</option>
-                <option value="KIM">Kim</option>
-                <option value="MOC">Mộc</option>
-                <option value="THUY">Thủy</option>
-                <option value="HOA">Hỏa</option>
-                <option value="THO">Thổ</option>
-                <option value="PHONG">Phong</option>
-                <option value="LOI">Lôi</option>
-                <option value="QUANG">Quang</option>
-                <option value="AM">Ám</option>
+
+          <p class="hint monster-flow-hint">Chọn map ở thanh trên → xem các bãi hiện có → bấm <b>+ Thêm bãi quái</b> để cấu hình và chọn vị trí trên bản đồ.</p>
+
+          <div id="monster-pack-form-wrap" class="monster-form-wrap" hidden>
+            <div class="monster-form-head">
+              <strong id="monster-form-title">Thêm bãi quái mới</strong>
+              <button id="cancel-monster-pack" type="button" class="ghost monster-cancel-btn" aria-label="Đóng form cấu hình">✕ Đóng</button>
+            </div>
+
+            <div class="monster-step-bar" aria-label="Các bước cấu hình">
+              <span class="is-active">1. Chọn quái</span>
+              <span>2. Chạm map</span>
+              <span>3. Lưu</span>
+            </div>
+
+            <label>Loại quái (Tìm kiếm &amp; cuộn tải thêm từ MySQL)
+              <select id="monster-template">
+                <option value="">Đang tải danh sách quái…</option>
               </select>
             </label>
+
+            <div id="monster-template-card" class="monster-template-meta">
+              <span id="monster-template-thumb" class="monster-mini-thumb preview-placeholder" aria-hidden="true">🐺</span>
+              <span id="monster-template-info">Chưa chọn quái</span>
+              <button id="monster-load-more-btn" type="button" class="vfx-button subtle" style="padding:1px 6px;font-size:11px;" hidden>▼ Tải thêm quái</button>
+            </div>
+
+            <div class="field-pair">
+              <label>Số lượng <input id="monster-count" type="number" min="1" max="20" value="5" /></label>
+              <label>Bán kính <input id="monster-radius" type="number" min="2" max="80" value="5" /></label>
+            </div>
+
+            <div id="monster-pick-hint" class="monster-coord-banner" role="status">
+              Bước 2: Nhấp chuột lên bản đồ để chọn vị trí đặt bãi quái.
+            </div>
+
+            <div class="field-pair">
+              <label>X tâm <input id="monster-center-x" type="number" min="0" required /></label>
+              <label>Y tâm <input id="monster-center-y" type="number" min="0" required /></label>
+            </div>
+
+            <details class="monster-advanced-box">
+              <summary>Bộ lọc &amp; thông số nâng cao</summary>
+              <div class="field-pair">
+                <label>Tìm nhanh (cũ)
+                  <input id="monster-search-input" placeholder="Tên quái, hệ, cấp…" autocomplete="off" />
+                </label>
+                <label>Linh căn ngũ hành
+                  <select id="monster-root-filter">
+                    <option value="">Tất cả hệ</option>
+                    <option value="KIM">Kim</option>
+                    <option value="MOC">Mộc</option>
+                    <option value="THUY">Thủy</option>
+                    <option value="HOA">Hỏa</option>
+                    <option value="THO">Thổ</option>
+                    <option value="PHONG">Phong</option>
+                    <option value="LOI">Lôi</option>
+                    <option value="QUANG">Quang</option>
+                    <option value="AM">Ám</option>
+                  </select>
+                </label>
+              </div>
+              <label>Mã đàn <input id="monster-pack-id" placeholder="Tự tạo nếu để trống" /></label>
+              <div class="field-pair">
+                <label>Phạm vi đuổi <input id="monster-aggro" type="number" min="8" max="160" value="22" /></label>
+                <label>Dây cương <input id="monster-leash" type="number" min="16" max="240" value="34" /></label>
+              </div>
+              <label>Thời gian đuổi (ms) <input id="monster-chase" type="number" min="1000" max="30000" value="4500" /></label>
+            </details>
+
+            <div class="portal-actions monster-form-actions">
+              <button id="delete-monster-pack" class="ghost danger" type="button" disabled>Xóa bãi</button>
+              <button id="save-monster-pack" class="wide primary" type="button">💾 Lưu cấu hình</button>
+            </div>
           </div>
-          <label>Loại quái (Phân trang từ MySQL)
-            <select id="monster-template">
-              <option value="">Đang tải danh sách quái…</option>
-            </select>
-          </label>
-          <div class="monster-template-meta" style="font-size:11px;color:#94b89e;margin:-2px 0 8px;display:flex;justify-content:space-between;align-items:center;">
-            <span id="monster-template-info">Chưa chọn quái</span>
-            <button id="monster-load-more-btn" type="button" class="vfx-button subtle" style="padding:1px 6px;font-size:11px;" hidden>▼ Tải thêm quái</button>
-          </div>
-          <label>Mã đàn <input id="monster-pack-id" placeholder="PACK_WOLF_01" /></label>
-          <div class="field-pair">
-            <label>X tâm <input id="monster-center-x" type="number" min="0" required /></label>
-            <label>Y tâm <input id="monster-center-y" type="number" min="0" required /></label>
-          </div>
-          <div class="field-pair">
-            <label>Số lượng <input id="monster-count" type="number" min="1" max="20" value="5" /></label>
-            <label>Bán kính <input id="monster-radius" type="number" min="2" max="80" value="5" /></label>
-          </div>
-          <div class="field-pair">
-            <label>Phạm vi đuổi <input id="monster-aggro" type="number" min="8" max="160" value="22" /></label>
-            <label>Dây cương <input id="monster-leash" type="number" min="16" max="240" value="34" /></label>
-          </div>
-          <label>Thời gian đuổi (ms) <input id="monster-chase" type="number" min="1000" max="30000" value="4500" /></label>
-          <div class="portal-actions">
-            <button id="new-monster-pack" class="ghost">+ Mới</button>
-            <button id="save-monster-pack" class="wide primary">Lưu bãi quái</button>
-            <button id="delete-monster-pack" class="ghost danger" disabled>Xóa</button>
-          </div>
-          <div id="monster-pack-list" class="portal-list"><p class="hint">Map chưa có bãi quái.</p></div>
+
+          <div id="monster-pack-list" class="portal-list monster-pack-list"><p class="hint">Map chưa có bãi quái.</p></div>
         </section>
 
         <section id="npc-panel">
@@ -267,6 +306,7 @@
     <script src="/js/api.js?v=7"></script>
     <script src="/admin/admin-auth.js?v=2"></script>
     <script src="/admin/admin-names.js?v=2"></script>
-    <script src="/admin/map-editor.js?v=23"></script>
+    <script src="/admin/searchable-select.js?v=1"></script>
+    <script src="/admin/map-editor.js?v=25"></script>
   </body>
 </html>

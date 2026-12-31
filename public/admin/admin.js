@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 function adminImage(source) {
   if (typeof source !== "string") return "";
-  if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(source) && source.length <= 24000) return source;
+  if (/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(source) && source.length <= 1000000) return source;
   if (/^(?:\.\/|\/)?assets\/[A-Za-z0-9_/-]+\.(?:png|svg|webp)$/i.test(source)) return "/" + source.replace(/^(?:\.\/|\/)/, "");
   return "";
 }
@@ -501,9 +501,11 @@ function renderContent(collection, payload) {
       const typeLabel = mType === "BOSS" ? "Boss" : mType === "ELITE" ? "Tinh anh" : "Thường";
       const asset = adminImage(record.img) || adminImage(record.icon);
       const isGridSheet = record.animation?.kind === "grid";
+      const sheetCols = Math.max(1, Number(record.animation?.cols) || 4);
+      const sheetRows = Math.max(1, Number(record.animation?.rows) || 4);
       const thumbHtml = asset
         ? (isGridSheet
-            ? `<div class="monster-thumb monster-thumb-sheet" style="background-image:url('${asset}')" aria-hidden="true"></div>`
+            ? `<div class="monster-thumb monster-thumb-sheet" style="background-image:url('${asset}');background-size:${sheetCols * 100}% ${sheetRows * 100}%;" aria-hidden="true"></div>`
             : `<img class="monster-thumb" src="${asset}" alt="" loading="lazy" />`)
         : `<div class="monster-thumb preview-placeholder" aria-hidden="true">🐺</div>`;
       const hp = record.hp ?? record.maxHp ?? 90;
@@ -813,7 +815,9 @@ function openRecordDetailModal(collection, record, recordIndex) {
 
   if (avatarEl) {
     if (asset && collection === "monsters" && record.animation?.kind === "grid") {
-      avatarEl.innerHTML = `<div class="monster-thumb monster-thumb-sheet" style="width:100%;height:100%;border:0;background-image:url('${asset}')"></div>`;
+      const sheetCols = Math.max(1, Number(record.animation?.cols) || 4);
+      const sheetRows = Math.max(1, Number(record.animation?.rows) || 4);
+      avatarEl.innerHTML = `<div class="monster-thumb monster-thumb-sheet" style="width:100%;height:100%;border:0;background-image:url('${asset}');background-size:${sheetCols * 100}% ${sheetRows * 100}%;"></div>`;
     } else if (asset) {
       avatarEl.innerHTML = `<img src="${asset}" alt="${AdminContentUtils.escapeHtml(name)}" />`;
     } else {
@@ -1499,4 +1503,72 @@ document.addEventListener("click", (e) => {
 
 window.requestAnimationFrame(drawVfxPreview);
 setVfxDisabled(true);
+if (typeof AdminSearchSelect !== "undefined") {
+  AdminSearchSelect.init(document);
+  if (typeof AdminSearchSelect.createContentFetcher === "function") {
+    const itemFetcher = AdminSearchSelect.createContentFetcher({
+      collection: "items",
+      includeEmptyOption: { value: "", label: "-- Chọn vật phẩm --" },
+      mapItem: (item) => ({
+        value: String(item.id || item.maDo || ""),
+        label: item.tenDo || item.name || String(item.id || ""),
+        meta: `${item.loai || item.type || "Vật phẩm"} · ${item.id || ""}`,
+        thumb: adminImage(item.img) || adminImage(item.icon),
+      }),
+    });
+    const monsterFetcher = AdminSearchSelect.createContentFetcher({
+      collection: "monsters",
+      includeEmptyOption: { value: "", label: "-- Chọn quái vật --" },
+      mapItem: (m) => ({
+        value: String(m.code || m.id || ""),
+        label: `[Lv.${m.level || 1}] ${m.name || m.code || m.id}`,
+        meta: `${adminLabel("linhCan", m.linhCan || "KIM")} · ${m.type === "BOSS" ? "BOSS" : m.type === "ELITE" ? "Tinh anh" : "Thường"}`,
+        thumb: adminImage(m.img) || adminImage(m.icon),
+        isGridSheet: m.animation?.kind === "grid",
+        cols: m.animation?.cols || 4,
+        rows: m.animation?.rows || 4,
+      }),
+    });
+    const questFetcher = AdminSearchSelect.createContentFetcher({
+      collection: "quests",
+      includeEmptyOption: { value: "", label: "-- Không yêu cầu --" },
+      mapItem: (q) => ({
+        value: String(q.id || ""),
+        label: q.title || q.name || String(q.id || ""),
+        meta: q.category || "",
+      }),
+    });
+    const accountFetcher = AdminSearchSelect.createContentFetcher({
+      collection: "accounts",
+      includeEmptyOption: { value: "", label: "-- Chọn nhân vật --" },
+      mapItem: (acc) => ({
+        value: String(acc.playerId || acc.id || ""),
+        label: acc.playerName ? `${acc.playerName} (${acc.username || ""})` : `${acc.username || acc.id} (Chưa tạo NV)`,
+        meta: acc.realmName || (acc.level ? `Lv.${acc.level}` : ""),
+      }),
+    });
+    const lootTableFetcher = AdminSearchSelect.createContentFetcher({
+      collection: "lootTables",
+      includeEmptyOption: { value: "", label: "Không rớt đồ" },
+      mapItem: (t) => ({
+        value: String(t.id || ""),
+        label: adminLootName(t),
+        meta: `${(t.entries || []).length} món`,
+      }),
+    });
+    AdminSearchSelect.registerRemote("#mail-player-select", accountFetcher);
+    AdminSearchSelect.registerRemote("#quest-target-monster-select", monsterFetcher);
+    AdminSearchSelect.registerRemote("#quest-target-item-select", itemFetcher);
+    AdminSearchSelect.registerRemote("#alchemy-output-select", itemFetcher);
+    AdminSearchSelect.registerRemote("#alchemy-upgraded-select", itemFetcher);
+    AdminSearchSelect.registerRemote("#quest-requires-select", questFetcher);
+    AdminSearchSelect.registerRemote('#monster-studio-form select[name="lootTableId"]', lootTableFetcher);
+    AdminSearchSelect.registerDynamicRemote(".alchemy-item-select", itemFetcher);
+    AdminSearchSelect.registerDynamicRemote(".loot-item-select", itemFetcher);
+    AdminSearchSelect.registerDynamicRemote(".mail-item-select", itemFetcher);
+    AdminSearchSelect.registerDynamicRemote(".quest-reward-item-select", itemFetcher);
+    AdminSearchSelect.registerDynamicRemote('select[name="mLootItemId"]', itemFetcher);
+    AdminSearchSelect.registerDynamicRemote('select[name="costItemId"]', itemFetcher);
+  }
+}
 void AdminAuth.ready.then((authenticated) => { if (authenticated) return loadOverview(); });
