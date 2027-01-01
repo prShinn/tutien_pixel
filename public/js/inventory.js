@@ -69,26 +69,28 @@ const Inventory = {
   },
 
   // Tự hồi máu: HP < 50% thì dùng thuốc hồi HP có trong túi qua API thật (cách nhau ≥ 3s để không spam DB).
-  // Bật/tắt là tiện ích theo trình duyệt (localStorage); máy chủ vẫn quyết định lượng hồi.
-  AUTO_HEAL_KEY: "tutien.autoHeal",
+  // Bật/tắt đồng bộ qua BE/Socket (không lưu localStorage); máy chủ vẫn quyết định lượng hồi.
   AUTO_HEAL_PCT: 0.5,
+  _autoHeal: true,
   _autoHealElapsed: 0,
   _autoHealNextAt: 0,
   _autoHealWarnAt: 0,
   _autoHealBusy: false,
 
   autoHealEnabled() {
-    if (this._autoHeal === undefined) {
-      try { this._autoHeal = localStorage.getItem(this.AUTO_HEAL_KEY) !== "0"; } catch { this._autoHeal = true; }
-    }
+    return this._autoHeal !== false;
+  },
+
+  setAutoHealEnabled(enabled, { sync = false } = {}) {
+    this._autoHeal = Boolean(enabled);
+    UI.updateAutoHealToggle?.(this._autoHeal);
+    if (sync && typeof Net !== "undefined") Net.syncPreferences?.({ autoHeal: this._autoHeal });
     return this._autoHeal;
   },
 
   toggleAutoHeal() {
-    this._autoHeal = !this.autoHealEnabled();
-    try { localStorage.setItem(this.AUTO_HEAL_KEY, this._autoHeal ? "1" : "0"); } catch { /* chỉ là tiện ích */ }
-    UI.updateAutoHealToggle?.(this._autoHeal);
-    UI.notify(this._autoHeal ? `Tự hồi máu đã bật (HP < ${Math.round(this.AUTO_HEAL_PCT * 100)}%).` : "Tự hồi máu đã tắt.", this._autoHeal ? "success" : "info");
+    const next = this.setAutoHealEnabled(!this.autoHealEnabled(), { sync: true });
+    UI.notify(next ? `Tự hồi máu đã bật (HP < ${Math.round(this.AUTO_HEAL_PCT * 100)}%).` : "Tự hồi máu đã tắt.", next ? "success" : "info");
   },
 
   // Chọn viên nhỏ nhất đủ bù lượng HP thiếu; nếu không viên nào đủ thì lấy viên hồi nhiều nhất.
@@ -103,6 +105,35 @@ const Inventory = {
       if (better) { best = idx; bestHeal = heal; }
     });
     return best;
+  },
+
+  countHealPotions() {
+    let total = 0;
+    for (const entry of (Array.isArray(S.inventory) ? S.inventory : [])) {
+      const item = typeof GameData !== "undefined" ? GameData.itemWithCurrentDetails(entry) : entry;
+      if (!item) continue;
+      if (Number(item.healHp) > 0 && String(item.type || item.loai || "").toUpperCase() !== "EQUIPMENT") {
+        total += Math.max(1, Math.floor(Number(entry.count ?? item.count ?? 1) || 1));
+      }
+    }
+    return total;
+  },
+
+  useQuickHeal() {
+    const p = S.player;
+    if (!p || p.dead) return null;
+    const maxHp = Math.max(1, Number(p.maxHp) || 1);
+    const hp = Math.max(0, Number(p.hp) || 0);
+    if (hp >= maxHp) {
+      UI?.notify?.("Sinh lực đã đầy.", "info");
+      return null;
+    }
+    const idx = this.pickHealPotion(maxHp - hp);
+    if (idx < 0) {
+      UI?.notify?.("Trong túi không còn thuốc hồi HP.", "warning");
+      return null;
+    }
+    return this.use(idx);
   },
 
   tickAutoHeal(dt) {

@@ -82,24 +82,57 @@ const Render = {
   _autotileAtlas: null,
   _autotileAtlasLoading: false,
   _autotileAtlasFailed: false,
+  _cameraZoom: 1,
+  MIN_CAMERA_ZOOM: 0.6,
+  MAX_CAMERA_ZOOM: 2.0,
+  CAMERA_ZOOM_STEP: 0.12,
 
-  displayScale() {
+  baseDisplayScale() {
     const base = Math.max(1, Math.floor(Number(CFG.DS) || 3));
     const width = Math.max(0, Number(cW) || 0);
     const height = Math.max(0, Number(cH) || 0);
-    const scale = width >= 640 && height >= 360
+    return width >= 640 && height >= 360
       ? base
       : (base >= 2 && width >= 360 && height >= 240 ? Math.min(base, 2) : 1);
-    // Map nhỏ hơn khung nhìn: phóng vừa phủ kín canvas để map co giãn theo màn hình,
-    // không để viền đen. Làm tròn lên bước 0.5 cho pixel đều; map lớn giữ nguyên scale gốc.
-    const ts = Math.max(1, Number(CFG.TS) || 1);
-    const mapW = typeof S !== "undefined" ? Number(S?.mapW) * ts : 0;
-    const mapH = typeof S !== "undefined" ? Number(S?.mapH) * ts : 0;
-    if (mapW > 0 && mapH > 0 && width > 0 && height > 0) {
-      const cover = Math.max(width / mapW, height / mapH);
-      if (cover > scale) return Math.ceil(cover * 2) / 2;
-    }
-    return scale;
+  },
+
+  displayScale() {
+    const base = this.baseDisplayScale();
+    const zoom = Number(this._cameraZoom);
+    if (!Number.isFinite(zoom) || Math.abs(zoom - 1) < 0.001) return base;
+    return Math.max(1, Math.min(6, Math.round(base * zoom * 100) / 100));
+  },
+
+  _syncZoomLabel() {
+    if (typeof document === "undefined") return;
+    const el = document.getElementById("hud-zoom-state");
+    if (el) el.textContent = `${Math.round((Number(this._cameraZoom) || 1) * 100)}%`;
+  },
+
+  setCameraZoom(value, { sync = true } = {}) {
+    const numeric = Number(value);
+    const clamped = Number.isFinite(numeric)
+      ? Math.max(this.MIN_CAMERA_ZOOM, Math.min(this.MAX_CAMERA_ZOOM, Math.round(numeric * 100) / 100))
+      : 1;
+    this._cameraZoom = Math.abs(clamped - 1) < 0.01 ? 1 : clamped;
+    this._syncZoomLabel();
+    if (sync && typeof Net !== "undefined") Net.syncPreferences?.({ cameraZoom: this._cameraZoom });
+    return this._cameraZoom;
+  },
+
+  adjustCameraZoom(steps = 1) {
+    const count = Number(steps) || 0;
+    if (!count) return this._cameraZoom;
+    return this.setCameraZoom((Number(this._cameraZoom) || 1) + count * this.CAMERA_ZOOM_STEP);
+  },
+
+  resetCameraZoom() {
+    return this.setCameraZoom(1);
+  },
+
+  initCameraZoom(savedZoom = 1) {
+    const parsed = Number(savedZoom);
+    return this.setCameraZoom(Number.isFinite(parsed) ? parsed : 1, { sync: false });
   },
 
   interpolatePlayerPosition(player, alpha = 1) {
@@ -159,24 +192,44 @@ const Render = {
       return AUTOTILE_GROUND_TYPES.includes(value) ? value : 0;
     };
 
-    // Keep the 1px map/collision grid intact; classify 8x8 regions for rendering only.
+    const isWaterTile = (x, y) => x >= 0 && y >= 0 && x < S.mapW && y < S.mapH
+      && Number(S.tiles?.[y]?.[x] ?? 0) === 2;
+    const isSolidObj = (x, y) => {
+      const comp = Number(S.tiles?.[y]?.[x] ?? 0);
+      const rawObj = Number(S.objectTiles?.[y]?.[x] ?? ([3, 5, 6].includes(comp) ? comp : -1));
+      return rawObj === 3 || rawObj === 5 || rawObj === 6;
+    };
+    let hasWater = false;
+
+    // Keep the 1px map/collision grid intact; classify 8x8 regions for non-water ground rendering only.
     for (let tileY = 0; tileY < rows; tileY += 1) {
       for (let tileX = 0; tileX < columns; tileX += 1) {
         const counts = Array(8).fill(0);
         const endY = Math.min(S.mapH, (tileY + 1) * cellSize);
         const endX = Math.min(S.mapW, (tileX + 1) * cellSize);
+        let waterPixels = 0;
+        let cellPixels = 0;
         for (let y = tileY * cellSize; y < endY; y += 1) {
           for (let x = tileX * cellSize; x < endX; x += 1) {
+            cellPixels += 1;
+            if (isWaterTile(x, y)) {
+              waterPixels += 1;
+              hasWater = true;
+            }
             const type = groundAt(x, y);
             counts[type] += 1;
           }
         }
-        let dominant = 0, dominantCount = -1;
-        for (const type of AUTOTILE_GROUND_TYPES) {
-          const count = counts[type];
-          if (count > dominantCount) { dominant = type; dominantCount = count; }
+        if (cellPixels > 0 && waterPixels === cellPixels) {
+          kinds[tileY][tileX] = 2;
+        } else {
+          let dominant = 0, dominantCount = -1;
+          for (const type of [0, 1, 4, 7]) {
+            const count = counts[type];
+            if (count > dominantCount) { dominant = type; dominantCount = count; }
+          }
+          kinds[tileY][tileX] = dominant;
         }
-        kinds[tileY][tileX] = dominant;
       }
     }
 
@@ -263,6 +316,47 @@ const Render = {
         terrainCtx.drawImage(overlayCanvas, 0, 0);
       }
     }
+    // Exact 1x1 water & dry bank reconciliation so visuals match isSolid()/BE walkable() pixel-for-pixel.
+    if (hasWater) {
+      const waterImage = terrainCtx.createImageData(S.mapW, S.mapH);
+      const wData = waterImage.data;
+      for (let y = 0; y < S.mapH; y += 1) {
+        for (let x = 0; x < S.mapW; x += 1) {
+          const idx = (y * S.mapW + x) * 4;
+          if (isWaterTile(x, y)) {
+            const north = isWaterTile(x, y - 1);
+            const south = isWaterTile(x, y + 1);
+            const west = isWaterTile(x - 1, y);
+            const east = isWaterTile(x + 1, y);
+            if (!north) {
+              wData[idx] = 28; wData[idx + 1] = 87; wData[idx + 2] = 122; wData[idx + 3] = 255;
+            } else if (!south || !west || !east) {
+              wData[idx] = 35; wData[idx + 1] = 107; wData[idx + 2] = 148; wData[idx + 3] = 255;
+            } else {
+              const h = autotileHash(x, y, 2) % 19;
+              if (h < 2) {
+                wData[idx] = 65; wData[idx + 1] = 154; wData[idx + 2] = 198; wData[idx + 3] = 255;
+              } else if (h === 2) {
+                wData[idx] = 31; wData[idx + 1] = 97; wData[idx + 2] = 136; wData[idx + 3] = 255;
+              } else {
+                wData[idx] = 43; wData[idx + 1] = 125; wData[idx + 2] = 168; wData[idx + 3] = 255;
+              }
+            }
+          } else if (groundAt(x, y) === 0 && !isSolidObj(x, y)
+            && (isWaterTile(x - 1, y) || isWaterTile(x + 1, y) || isWaterTile(x, y - 1) || isWaterTile(x, y + 1))) {
+            wData[idx] = 198; wData[idx + 1] = 174; wData[idx + 2] = 125; wData[idx + 3] = 210;
+          }
+        }
+      }
+      const waterCanvas = document.createElement("canvas");
+      waterCanvas.width = S.mapW;
+      waterCanvas.height = S.mapH;
+      const waterCtx = waterCanvas.getContext("2d");
+      if (waterCtx) {
+        waterCtx.putImageData(waterImage, 0, 0);
+        terrainCtx.drawImage(waterCanvas, 0, 0);
+      }
+    }
     S.terrainCanvas = terrain;
     const mini = document.createElement("canvas");
     mini.width = 144; mini.height = 96;
@@ -294,6 +388,10 @@ const Render = {
     const cx = S.cam.x + (shakePower ? (Math.random() - 0.5) * shakePower : 0);
     const cy = S.cam.y + (shakePower ? (Math.random() - 0.5) * shakePower : 0);
     ctx.clearRect(0, 0, cW, cH);
+    if (mapPxW < lcW || mapPxH < lcH) {
+      ctx.fillStyle = "#1f3322";
+      ctx.fillRect(0, 0, cW, cH);
+    }
 
     if (!S.tiles || S.tiles.length === 0) {
       ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "center";
@@ -343,38 +441,65 @@ const Render = {
       ? EntitySnapshots.sample(entity, renderTime)
       : { x: entity.px, y: entity.py };
     const positionForCaster = (actor) => actor === p ? localPosition : interpolated(actor);
-    // Cast preparation and self support render beneath actors.
+    // Cast preparation, danger telegraphs, click-to-move marker and self support render beneath actors.
+    Render.drawTelegraphs(cx, cy);
+    if (!p.combatMove && p.isMoving && (p.movePath?.length || p.targetMovePos)) {
+      const dest = p.movePath?.length ? p.movePath[p.movePath.length - 1] : p.targetMovePos;
+      if (dest && Number.isFinite(Number(dest.x)) && Number.isFinite(Number(dest.y))) {
+        const mx = (Number(dest.x) + 0.5) * ts - cx;
+        const my = (Number(dest.y) + 0.5) * ts - cy;
+        const pulse = 0.5 + 0.5 * Math.sin(S.animT * 0.012);
+        ctx.save();
+        ctx.strokeStyle = `rgba(126, 242, 154, ${(0.45 + pulse * 0.4).toFixed(2)})`;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(mx, my, 3.2 + pulse * 1.4, 1.5 + pulse * 0.6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (typeof SkillVFX !== "undefined") SkillVFX.draw(cx, cy, "behind", positionForCaster, ds);
     const drawables = [];
+    const cullPad = 56;
+    const cullMinX = cx - cullPad, cullMaxX = cx + lcW + cullPad;
+    const cullMinY = cy - cullPad, cullMaxY = cy + lcH + cullPad;
     let drawOrder = 0;
     for (const drop of S.groundItems || []) {
       const x = Number(drop.x || 0) * ts + ts / 2;
       const y = Number(drop.y || 0) * ts + ts / 2;
+      if (x < cullMinX || x > cullMaxX || y < cullMinY || y > cullMaxY) continue;
       drawables.push({ y, order: 0, sequence: drawOrder++, draw: () => Render.groundLoot(drop, cx, cy) });
     }
     for (const npc of S.npcs) {
-      drawables.push({ y: Number(npc.py), order: 1, sequence: drawOrder++, draw: () => Render.npc(npc, cx, cy) });
+      const npx = Number(npc.px), npy = Number(npc.py);
+      if (npx < cullMinX || npx > cullMaxX || npy < cullMinY || npy > cullMaxY) continue;
+      drawables.push({ y: npy, order: 1, sequence: drawOrder++, draw: () => Render.npc(npc, cx, cy) });
     }
     const monsterRenderNow = Date.now();
     for (const monster of S.monsters) {
       if (monster.dead && !(Number(monster.deathUntil) > monsterRenderNow)) continue;
       const position = interpolated(monster);
+      const mx = position?.x ?? monster.px, my = position?.y ?? monster.py;
+      if (mx < cullMinX || mx > cullMaxX || my < cullMinY || my > cullMaxY) continue;
       const height = Number(monster.animation?.height || monster.size || 18);
-      const view = { ...monster, px: position?.x ?? monster.px, py: position?.y ?? monster.py };
-      drawables.push({ y: view.py + height * 0.32, order: 2, sequence: drawOrder++, draw: () => Render.monster(view, cx, cy) });
+      const view = { ...monster, px: mx, py: my };
+      drawables.push({ y: my + height * 0.32, order: 2, sequence: drawOrder++, draw: () => Render.monster(view, cx, cy) });
     }
     for (const [, other] of S.players) {
       const position = interpolated(other);
       const px = position?.x ?? other.px, py = position?.y ?? other.py;
       const previous = this._remoteWalkState.get(other);
+      const remoteMoving = Number(other.moveUntil || 0) > monsterRenderNow || (other.moveUntil === undefined && Boolean(other.isMoving));
+      other.isMoving = remoteMoving;
       let walkDistance = 0;
-      if (other.isMoving) {
+      if (remoteMoving) {
         walkDistance = Number(previous?.walkDistance ?? other.walkDistance) || 0;
         if (previous) walkDistance += Math.hypot(px - previous.x, py - previous.y);
       }
       this._remoteWalkState.set(other, { x: px, y: py, walkDistance });
+      if (px < cullMinX || px > cullMaxX || py < cullMinY || py > cullMaxY) continue;
       const view = { ...other, px, py, walkDistance };
-      drawables.push({ y: view.py, order: 3, sequence: drawOrder++, draw: () => Render.otherPlayer(view, cx, cy) });
+      drawables.push({ y: py, order: 3, sequence: drawOrder++, draw: () => Render.otherPlayer(view, cx, cy) });
     }
     const tint = p.root ? p.root.color : "#f6e96b";
     drawables.push({ y: localPosition.y, order: 4, sequence: drawOrder++, draw: () => Render.player(localPosition.x - cx, localPosition.y - cy, tint, p) });
@@ -403,15 +528,14 @@ const Render = {
       ctx.fillStyle = "#d9483b"; ctx.fillRect(localPosition.x - cx - pw/2, playerBarY, pw * (Math.max(0, p.hp)/Math.max(1, p.maxHp)), 2);
     }
 
-    // Vẽ KPAH Floating Damage Text
+    // Vẽ KPAH Floating Damage Text (căn giữa, pop-scale khi CRIT)
     for (const ft of S.floatingTexts) {
       const alpha = Math.max(0, ft.life / ft.maxLife);
       ctx.save();
-      ctx.strokeStyle = `rgba(0,0,0,${alpha})`;
+      ctx.textAlign = "center";
       if (ft.kind === "breakthrough") {
         ctx.font = "bold 13px monospace";
         ctx.lineWidth = 2.5;
-        ctx.textAlign = "center";
       } else if (ft.isCrit) {
         ctx.font = "bold 9px monospace";
         ctx.lineWidth = 2;
@@ -419,12 +543,29 @@ const Render = {
         ctx.font = "bold 4px monospace";
         ctx.lineWidth = 0.8;
       } else {
-        ctx.font = "bold 8px monospace";
-        ctx.lineWidth = 2;
+        ctx.font = "bold 7.5px monospace";
+        ctx.lineWidth = 1.8;
       }
-      ctx.strokeText(ft.text, ft.x - cx, ft.y - cy);
-      ctx.fillStyle = ft.color.replace(')', `,${alpha})`).replace('rgb', 'rgba').replace(/#([0-9a-fA-F]{6})/, (m, c) => `rgba(${parseInt(c.slice(0,2),16)},${parseInt(c.slice(2,4),16)},${parseInt(c.slice(4,6),16)},${alpha})`);
-      ctx.fillText(ft.text, ft.x - cx, ft.y - cy);
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.strokeStyle = "#000000";
+      const fx = ft.x - cx;
+      const fy = ft.y - cy;
+      if (ft.isCrit && !this._prefersReducedMotion) {
+        const age = Math.max(0, (ft.maxLife || 1000) - ft.life);
+        const pop = age < 130 ? (1.28 - (age / 130) * 0.28) : 1;
+        if (pop > 1.01) {
+          ctx.translate(fx, fy);
+          ctx.scale(pop, pop);
+          ctx.strokeText(ft.text, 0, 0);
+          ctx.fillStyle = ft.color || "#ffffff";
+          ctx.fillText(ft.text, 0, 0);
+          ctx.restore();
+          continue;
+        }
+      }
+      ctx.strokeText(ft.text, fx, fy);
+      ctx.fillStyle = ft.color || "#ffffff";
+      ctx.fillText(ft.text, fx, fy);
       ctx.restore();
     }
     
@@ -451,39 +592,55 @@ const Render = {
       if (nearest) Render.portalHint(nearest, screenCenterX, screenCenterY, cW, cH);
     }
 
-    Render.miniMap();
+    Render.miniMap(timestamp);
   },
 
-  miniMap() {
-    const map = document.getElementById("mini-map");
+  miniMap(now = Date.now(), force = false) {
+    let map = this._miniCanvas;
+    if (!map || map.isConnected === false) {
+      map = document.getElementById("mini-map");
+      this._miniCanvas = map || null;
+      this._miniCtx = map ? map.getContext("2d") : null;
+      this._miniLastAt = 0;
+      this._miniMapKey = "";
+    }
     if (!map || !S.tiles?.length) return;
-    const mini = map.getContext("2d");
+    const mapKey = `${S.mapCode}:${S.mapVersion}`;
+    if (!force && this._miniMapKey === mapKey && now - (this._miniLastAt || 0) < 100) return;
+    this._miniLastAt = now;
+    this._miniMapKey = mapKey;
+    const mini = this._miniCtx || map.getContext("2d");
     const w = map.width, h = map.height;
     const sx = w / Math.max(1, S.mapW), sy = h / Math.max(1, S.mapH);
     mini.clearRect(0, 0, w, h);
     if (S.miniTerrainCanvas) mini.drawImage(S.miniTerrainCanvas, 0, 0, w, h);
 
-    // 1. Cổng không gian (hình thoi phát sáng dạ quang)
+    // 1. Cổng không gian (hình thoi phát sáng bằng halo, không dùng shadowBlur)
     const portalPulse = Math.sin(S.animT * 0.005) * 1;
     for (const portal of S.portals || []) {
       const px = (portal.x + 0.5) * sx;
       const py = (portal.y + 0.5) * sy;
       const sz = Math.max(3, 4 + portalPulse);
-      mini.save();
-      mini.fillStyle = "#48dbfb";
-      mini.shadowColor = "#00d2d3";
-      mini.shadowBlur = 6;
+      mini.beginPath();
+      mini.moveTo(px, py - sz - 2);
+      mini.lineTo(px + sz + 2, py);
+      mini.lineTo(px, py + sz + 2);
+      mini.lineTo(px - sz - 2, py);
+      mini.closePath();
+      mini.fillStyle = "rgba(0, 210, 211, 0.35)";
+      mini.fill();
+
       mini.beginPath();
       mini.moveTo(px, py - sz);
       mini.lineTo(px + sz, py);
       mini.lineTo(px, py + sz);
       mini.lineTo(px - sz, py);
       mini.closePath();
+      mini.fillStyle = "#48dbfb";
       mini.fill();
       mini.strokeStyle = "#ffffff";
       mini.lineWidth = 1;
       mini.stroke();
-      mini.restore();
     }
 
     // 1.5. NPC thôn làng (chấm xanh ngọc kem sáng)
@@ -504,13 +661,17 @@ const Render = {
       const isTarget = Boolean(S.target && (S.target === monster || S.target.id === monster.id));
 
       if (isTarget) {
-        mini.save();
         mini.strokeStyle = "#ff3838";
         mini.lineWidth = 1.5;
         mini.beginPath();
         mini.arc(mx, my, 4 + Math.sin(S.animT * 0.01) * 1.5, 0, Math.PI * 2);
         mini.stroke();
-        mini.restore();
+      } else if (monster.type === "BOSS") {
+        mini.strokeStyle = "rgba(255, 204, 72, 0.85)";
+        mini.lineWidth = 1.1;
+        mini.beginPath();
+        mini.arc(mx, my, 4.5 + Math.sin(S.animT * 0.008) * 1.1, 0, Math.PI * 2);
+        mini.stroke();
       }
 
       mini.fillStyle = isTarget ? "#ff3838" : (monster.type === "BOSS" ? "#d43f72" : (monster.type === "ELITE" ? "#ff9f43" : "#ee5253"));
@@ -518,40 +679,65 @@ const Render = {
       mini.fillRect(mx - dotSz / 2, my - dotSz / 2, dotSz, dotSz);
     }
 
-    // 3. Người chơi khác (chấm xanh lam phát sáng)
+    // 3. Người chơi khác (đồng đội tổ đội màu xanh lá ngọc, người chơi thường màu xanh lam)
     if (S.players && S.players.size > 0) {
+      const hasParty = typeof PartyUI !== "undefined" && Boolean(S.party?.members?.length);
       for (const [, op] of S.players) {
         const opx = (op.px !== undefined ? op.px / CFG.TS : op.x) * sx;
         const opy = (op.py !== undefined ? op.py / CFG.TS : op.y) * sy;
-        mini.save();
-        mini.fillStyle = "#54a0ff";
-        mini.shadowColor = "#2e86de";
-        mini.shadowBlur = 4;
+        const isAlly = hasParty && PartyUI.isTeammate(op);
+        mini.fillStyle = isAlly ? "rgba(46, 204, 113, 0.38)" : "rgba(84, 160, 255, 0.32)";
+        mini.beginPath();
+        mini.arc(opx, opy, isAlly ? 5 : 4.5, 0, Math.PI * 2);
+        mini.fill();
+        mini.fillStyle = isAlly ? "#2ecc71" : "#54a0ff";
         mini.beginPath();
         mini.arc(opx, opy, 2.5, 0, Math.PI * 2);
         mini.fill();
         mini.strokeStyle = "#ffffff";
         mini.lineWidth = 0.8;
         mini.stroke();
-        mini.restore();
       }
     }
 
-    // 4. Bản thân người chơi (chấm vàng kim có hào quang)
+    // 3.5. Đường đích di chuyển trên minimap
+    if (S.player && (S.player.movePath?.length || S.player.targetMovePos)) {
+      const dest = S.player.movePath?.length ? S.player.movePath[S.player.movePath.length - 1] : S.player.targetMovePos;
+      if (dest && Number.isFinite(Number(dest.x)) && Number.isFinite(Number(dest.y))) {
+        const plx = (S.player.x + 0.5) * sx;
+        const ply = (S.player.y + 0.5) * sy;
+        const dx = (Number(dest.x) + 0.5) * sx;
+        const dy = (Number(dest.y) + 0.5) * sy;
+        mini.strokeStyle = "rgba(126, 242, 154, 0.65)";
+        mini.lineWidth = 1;
+        if (typeof mini.setLineDash === "function") mini.setLineDash([2, 2]);
+        mini.beginPath();
+        mini.moveTo(plx, ply);
+        mini.lineTo(dx, dy);
+        mini.stroke();
+        if (typeof mini.setLineDash === "function") mini.setLineDash([]);
+        mini.fillStyle = "#7ef29a";
+        mini.beginPath();
+        mini.arc(dx, dy, 2.2, 0, Math.PI * 2);
+        mini.fill();
+      }
+    }
+
+    // 4. Bản thân người chơi (chấm vàng kim có halo sắc nét)
     if (S.player) {
       const plx = (S.player.x + 0.5) * sx;
       const ply = (S.player.y + 0.5) * sy;
-      mini.save();
+      mini.fillStyle = "rgba(243, 156, 18, 0.38)";
+      mini.beginPath();
+      mini.arc(plx, ply, 5.8, 0, Math.PI * 2);
+      mini.fill();
       mini.fillStyle = "#fff3c4";
-      mini.shadowColor = "#f0a85a";
-      mini.shadowBlur = 6;
       mini.beginPath();
       mini.arc(plx, ply, 3.5, 0, Math.PI * 2);
       mini.fill();
       mini.strokeStyle = "#f39c12";
       mini.lineWidth = 1.2;
       mini.stroke();
-      mini.restore();
     }
   },
 
@@ -1140,12 +1326,22 @@ const Render = {
     const level = Math.max(1, Number(actor?.level ?? actor?.canhGioi?.stt ?? 1));
     const baseName = this.shortName(actor?.name || actor?.username);
     const label = `[Lv.${level}] ${baseName}`;
+    const rawTitle = String(actor?.imperialTitle || "");
+    const isEmperor = rawTitle.endsWith("Đại Đế");
+    const titleLabel = rawTitle ? (isEmperor ? `👑 ${rawTitle}` : rawTitle) : "";
     ctx.save();
     ctx.font = "bold 3.8px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     ctx.lineWidth = 1.1;
     ctx.strokeStyle = "#140e08";
+    if (titleLabel) {
+      ctx.font = "bold 3.3px monospace";
+      ctx.strokeText(titleLabel, sx, nameY - 4.6);
+      ctx.fillStyle = isEmperor ? "#ffd24a" : "#9aa5b4";
+      ctx.fillText(titleLabel, sx, nameY - 4.6);
+      ctx.font = "bold 3.8px monospace";
+    }
     ctx.strokeText(label, sx, nameY);
     ctx.fillStyle = color;
     ctx.fillText(label, sx, nameY);
@@ -1162,8 +1358,10 @@ const Render = {
     this.player(sx, sy, op.color || "#888", op);
     ctx.globalAlpha = 1;
     if (S.target && S.target.id === op.id) {
+      const isAlly = typeof PartyUI !== "undefined" && PartyUI.isTeammate(op);
+      const canHit = typeof Combat !== "undefined" && Combat.canAttackPlayer?.(op);
       ctx.save();
-      ctx.strokeStyle = "#ff3b30";
+      ctx.strokeStyle = isAlly ? "#2ecc71" : (canHit ? "#ff3b30" : "#67e8f9");
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.ellipse(sx, sy + 1, 9 + Math.sin(S.animT * 0.006) * 1, 4, 0, 0, Math.PI * 2);
@@ -1171,13 +1369,15 @@ const Render = {
       ctx.restore();
     }
     const slaughter = op.pkMode === "TAN_SAT";
+    const isTeammate = typeof PartyUI !== "undefined" && PartyUI.isTeammate(op);
     const otherMounted = typeof WorldArt !== "undefined"
       && WorldArt.shouldShowMount(op, op.animUntil > Date.now() ? op.animState : (op.isMoving ? "walk" : "idle"), downed);
     ctx.font = "bold 3.8px monospace";
     ctx.textAlign = "center";
     ctx.lineWidth = 1.0;
     ctx.strokeStyle = "#140e08";
-    const nameY = this.playerNameTag(sx, sy - (otherMounted ? 5 : 0), op, downed ? "#b8b0a0" : (slaughter ? "#ff5a4e" : "#f6e96b"));
+    const nameColor = downed ? "#b8b0a0" : (isTeammate ? "#7ef29a" : (slaughter ? "#ff5a4e" : "#f6e96b"));
+    const nameY = this.playerNameTag(sx, sy - (otherMounted ? 5 : 0), op, nameColor);
     if (downed) {
       // Dấu hiệu đã hạ gục đối phương: chữ đỏ "TRỌNG THƯƠNG" + đầu lâu trên thân.
       ctx.font = "bold 3.5px monospace";
@@ -1186,20 +1386,89 @@ const Render = {
       ctx.fillText("TRỌNG THƯƠNG", sx, nameY - 5);
       ctx.font = "5px monospace";
       ctx.fillText("☠", sx, sy - CFG.ACTOR_H * 0.35);
-    } else if (slaughter || Number(op.hp) < Number(op.maxHp)) {
+    } else if (isTeammate || slaughter || Number(op.hp) < Number(op.maxHp)) {
       const bw = CFG.ACTOR_W;
       const barY = sy - (Number(op.animation?.height) || CFG.ACTOR_H) - (otherMounted ? 6 : 1);
       ctx.fillStyle = "#1a120b"; ctx.fillRect(sx - bw / 2 - 0.5, barY - 0.5, bw + 1, 3);
-      ctx.fillStyle = "#d9483b"; ctx.fillRect(sx - bw / 2, barY, bw * (Math.max(0, op.hp) / Math.max(1, op.maxHp || 1)), 2);
+      ctx.fillStyle = isTeammate ? "#2ecc71" : "#d9483b"; ctx.fillRect(sx - bw / 2, barY, bw * (Math.max(0, op.hp) / Math.max(1, op.maxHp || 1)), 2);
     }
   },
 
+  drawTelegraphs(cx, cy) {
+    if (!Array.isArray(S.telegraphs) || !S.telegraphs.length) return;
+    const now = Date.now();
+    const alive = [];
+    for (let i = 0; i < S.telegraphs.length; i += 1) {
+      const tg = S.telegraphs[i];
+      if (tg && now - tg.startsAt <= tg.duration + 180) alive.push(tg);
+    }
+    if (alive.length !== S.telegraphs.length) S.telegraphs = alive;
+    if (!alive.length) return;
+
+    ctx.save();
+    for (let i = 0; i < alive.length; i += 1) {
+      const tg = alive[i];
+      const progress = Math.max(0, Math.min(1, (now - tg.startsAt) / Math.max(1, tg.duration)));
+      const sx = tg.x - cx;
+      const sy = tg.y - cy;
+      const r = Math.max(10, Number(tg.radiusPx) || 24);
+      const isBoss = tg.monsterType === "BOSS";
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = isBoss ? "rgba(218, 42, 34, 0.16)" : "rgba(235, 118, 36, 0.14)";
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isBoss
+        ? `rgba(255, 68, 48, ${(0.22 + 0.22 * progress).toFixed(2)})`
+        : `rgba(255, 150, 48, ${(0.2 + 0.2 * progress).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * progress, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isBoss ? "rgba(255, 92, 76, 0.95)" : "rgba(255, 184, 72, 0.92)";
+      ctx.lineWidth = isBoss ? 1.4 : 1.1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "rgba(255, 240, 200, 0.75)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(sx - 3, sy); ctx.lineTo(sx + 3, sy);
+      ctx.moveTo(sx, sy - 3); ctx.lineTo(sx, sy + 3);
+      ctx.stroke();
+
+      if (tg.label) {
+        ctx.font = "bold 5px monospace";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = "rgba(18, 8, 8, 0.92)";
+        ctx.fillStyle = isBoss ? "#ffb4a8" : "#ffe0a3";
+        const text = `⚠ ${tg.label}`;
+        ctx.strokeText(text, sx, sy - r - 3);
+        ctx.fillText(text, sx, sy - r - 3);
+      }
+    }
+    ctx.restore();
+  },
+
   monster(m, cx, cy) {
-    const sx = m.px - cx, sy = m.py - cy;
+    const now = Date.now();
+    const windup = !m.dead && m.state === "windup";
+    const isHit = !m.dead && m.hitUntil > now;
+    const hitElapsed = isHit ? Math.max(0, now - Number(m.hitStartedAt || (m.hitUntil - 180))) : 0;
+    const hitRatio = isHit ? Math.max(0, Math.min(1, (m.hitUntil - now) / 180)) : 0;
+    const jitter = windup
+      ? Math.sin(now * 0.045) * 0.6
+      : (isHit && !this._prefersReducedMotion ? Math.sin(hitElapsed * 0.09) * hitRatio * 1.4 : 0);
+    const sx = m.px - cx + jitter, sy = m.py - cy;
     const ds = this.displayScale();
     if (sx < -45 || sx > (cW / ds) + 45 || sy < -45 || sy > (cH / ds) + 45) return;
 
-    const now = Date.now();
     if (this._prefersReducedMotion === undefined) {
       this._prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || false;
     }
@@ -1214,6 +1483,17 @@ const Render = {
     const animation = m.animation || { kind: "procedural", width: m.size || 18, height: m.size || 18 };
     const spriteW = Number(animation.width || m.size || 18);
     const spriteH = Number(animation.height || m.size || 18);
+
+    if (windup) {
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.02);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 84, 64, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + spriteH * 0.32, spriteW * 0.72 + pulse * 2.4, spriteH * 0.32 + pulse * 1.1, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     const isTarget = Boolean(!m.dead && S.target && (S.target === m || S.target.id === m.id));
     if (isTarget) {
@@ -1332,16 +1612,30 @@ const Render = {
       for (const [x, y] of [[sx - halfW, topY], [sx + halfW - 2, topY], [sx - halfW, sy + 1], [sx + halfW - 2, sy + 1]]) {
         ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, 3, 3);
       }
+      if (hitElapsed < 90) {
+        ctx.globalAlpha = Math.max(0.25, 1 - hitElapsed / 90);
+        ctx.strokeStyle = "#fff5b8";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sx - halfW * 0.65, sy - spriteH * 0.45);
+        ctx.lineTo(sx + halfW * 0.65, sy + spriteH * 0.05);
+        ctx.stroke();
+      }
       ctx.restore();
     }
     
     if (!m.dead && m.hp < m.maxHp && m.hp > 0) {
       const maxHp = Math.max(1, m.maxHp || 100);
       const hp = Math.max(0, m.hp || 0);
-      const barW = Math.max(20, spriteW + 4);
+      const mType = String(m.type || "").toUpperCase();
+      const barW = Math.max(mType === "BOSS" ? 28 : 20, spriteW + 4);
       const barY = sy - spriteH / 2 - 6;
-      ctx.fillStyle = "#111"; ctx.fillRect(sx - barW / 2, barY, barW, 3);
-      ctx.fillStyle = "#cc2222"; ctx.fillRect(sx - barW / 2, barY, (barW * hp) / maxHp, 3);
+      ctx.fillStyle = mType === "BOSS" ? "#f5c542" : (mType === "ELITE" ? "#d97724" : "#111");
+      ctx.fillRect(sx - barW / 2 - 0.5, barY - 0.5, barW + 1, 4);
+      ctx.fillStyle = "#181014";
+      ctx.fillRect(sx - barW / 2, barY, barW, 3);
+      ctx.fillStyle = "#d92b2b";
+      ctx.fillRect(sx - barW / 2, barY, (barW * hp) / maxHp, 3);
     }
 
     const statuses = !m.dead && Array.isArray(m.statusEffects)
@@ -1478,7 +1772,7 @@ const Render = {
     ctx.beginPath();
     ctx.ellipse(sx, sy + 3.5, 3.6, 1.3, 0, 0, Math.PI * 2);
     ctx.fill();
-    const itemImg = item.img || drop.img;
+    const itemImg = item.img || drop.img || (typeof UI !== "undefined" ? UI.resolveItemImage?.(item) : "");
     let drawn = false;
     if (itemImg && typeof itemImg === "string") {
       const icon = this.groundIcon(itemImg, Math.max(8, Math.round(ICON * ds)));
@@ -1580,16 +1874,27 @@ const Render = {
     ctx.font = `600 ${fontSize}px "Segoe UI", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
+    let maxLabelW = 0;
     const labels = lines.map((line) => {
       let text = line;
-      if (ctx.measureText(text).width <= maxWidth) return text;
-      while (text.length && ctx.measureText(text + "…").width > maxWidth) text = text.slice(0, -1);
-      return text + "…";
+      if (ctx.measureText(text).width > maxWidth) {
+        while (text.length && ctx.measureText(text + "…").width > maxWidth) text = text.slice(0, -1);
+        text += "…";
+      }
+      maxLabelW = Math.max(maxLabelW, ctx.measureText(text).width);
+      return text;
     });
-    const top = sy - 20 - labels.length * lineHeight;
+    const top = sy - 17 - labels.length * lineHeight;
+    const boxW = maxLabelW + padding * 2.4;
+    const boxH = labels.length * lineHeight + padding * 1.1;
+    ctx.fillStyle = "rgba(14, 10, 8, 0.74)";
+    ctx.strokeStyle = "rgba(215, 182, 90, 0.36)";
+    ctx.lineWidth = 0.8 / scale;
+    ctx.fillRect(sx - boxW / 2, top - padding * 0.5, boxW, boxH);
+    ctx.strokeRect(sx - boxW / 2, top - padding * 0.5, boxW, boxH);
     ctx.lineJoin = "round";
-    ctx.lineWidth = 2.6 / scale;
-    ctx.strokeStyle = "#1a120b";
+    ctx.lineWidth = 2.4 / scale;
+    ctx.strokeStyle = "#120c08";
     labels.forEach((text, index) => {
       const ly = top + index * lineHeight;
       ctx.strokeText(text, sx, ly);
@@ -1757,8 +2062,10 @@ const Render = {
     S.floatingTexts.push({
       text: text,
       color: color,
-      x: wx + Math.random() * 8 - 4,
+      x: wx + Math.random() * 6 - 3,
       y: wy + offY,
+      vx: (Math.random() - 0.5) * 0.012,
+      vy: isCrit ? -0.042 : -0.032,
       life: isCrit ? 1000 : 800,
       maxLife: isCrit ? 1000 : 800,
       isCrit: Boolean(isCrit),

@@ -500,6 +500,7 @@ const WorldArt = {
 
     for (let y = 0; y < H; y += 1) {
       for (let x = 0; x < W; x += 1) {
+        if (Number(state.tiles?.[y]?.[x] ?? 0) === 2) continue;
         const obj = objAt(x, y);
         const g = groundAt(x, y);
         const elev = Math.max(0, Number(state.elevationTiles?.[y]?.[x] || 0));

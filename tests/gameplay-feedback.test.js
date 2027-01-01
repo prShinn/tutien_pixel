@@ -25,15 +25,10 @@ const updateSource = gameSource.match(/^function update\(dt\) \{[\s\S]*?^\}/m)?.
 assert.ok(updateSource, "game update loop must remain directly testable");
 
 function autoLootHarness(saved) {
-  const storage = new Map(saved === undefined ? [] : [["tutien.autoLoot.v1", saved]]);
-  const context = vm.createContext({
-    localStorage: {
-      getItem(key) { return storage.has(key) ? storage.get(key) : null; },
-      setItem(key, value) { storage.set(key, value); },
-    },
-  });
+  const context = vm.createContext({});
   vm.runInContext(`${autoLootSource}\nglobalThis.__AutoLoot = AutoLoot;`, context, { filename: "auto-loot.js" });
-  return { autoLoot: context.__AutoLoot, storage };
+  if (saved !== undefined) context.__AutoLoot.setEnabled(saved !== "false" && saved !== false);
+  return { autoLoot: context.__AutoLoot };
 }
 
 async function movementHarness() {
@@ -155,6 +150,8 @@ async function gameplayHarness(tiles, player, { basicAttackRange = 24, tileSize 
       attackTarget(target) { attacks.push(target?.id); },
       validateTarget() { if (state.target?.dead) state.target = null; },
       isPlayerTarget() { return false; },
+      canAttackPlayer() { return false; },
+      canAttackTarget(t) { return Boolean(t && !t.dead); },
       pickWeakest(list) { return list[0] || null; },
       // update()/Input.onClick gọi hai hàm này mỗi frame; giữ đúng hợp đồng của combat.js khi không cầm vũ khí tầm xa.
       basicRange() { return basicAttackRange; },
@@ -313,7 +310,7 @@ function uiHarness() {
     ["screen-game", new FakeElement("screen-game")],
     ["btn-hud-layout", new FakeElement("btn-hud-layout")],
   ]);
-  const hudPreferences = new Map();
+  const syncedPreferences = [];
   let buffEffectsEnabled = false;
   const visualEffects = {
     arePersistentEffectsEnabled() { return buffEffectsEnabled; },
@@ -322,9 +319,8 @@ function uiHarness() {
   let nextTimer = 1;
   const context = vm.createContext({
     VisualEffects: visualEffects,
-    localStorage: {
-      getItem(key) { return hudPreferences.has(key) ? hudPreferences.get(key) : null; },
-      setItem(key, value) { hudPreferences.set(key, String(value)); },
+    Net: {
+      syncPreferences(patch) { syncedPreferences.push(patch); },
     },
     window: { matchMedia: () => ({ matches: true }) },
     document: {
@@ -337,33 +333,26 @@ function uiHarness() {
     console,
   });
   vm.runInContext(`${uiSource}\nglobalThis.__UI = UI;`, context, { filename: "ui.js" });
-  return { ui: context.__UI, elements, visualEffects, hudPreferences };
+  return { ui: context.__UI, elements, visualEffects, syncedPreferences };
 }
 
-test("auto-pickup defaults on and persists the user toggle", () => {
-  const { autoLoot, storage } = autoLootHarness();
+test("auto-pickup defaults on and updates in-memory state cleanly without localStorage", () => {
+  const { autoLoot } = autoLootHarness();
   assert.equal(autoLoot.isEnabled(), true);
   assert.equal(autoLoot.setEnabled(false), false);
-  assert.equal(storage.get("tutien.autoLoot.v1"), "false");
+  assert.equal(autoLoot.isEnabled(), false);
   assert.equal(autoLoot.setEnabled(true), true);
-  assert.equal(storage.get("tutien.autoLoot.v1"), "true");
+  assert.equal(autoLoot.isEnabled(), true);
   assert.equal(autoLootHarness("false").autoLoot.isEnabled(), false);
 });
 
-test("persistent buff visuals default visible and remember the player's choice", () => {
-  const storage = new Map();
-  const context = vm.createContext({
-    localStorage: {
-      getItem(key) { return storage.has(key) ? storage.get(key) : null; },
-      setItem(key, value) { storage.set(key, String(value)); },
-    },
-  });
+test("persistent buff visuals default visible and toggle cleanly in memory without localStorage", () => {
+  const context = vm.createContext({});
   vm.runInContext(`${visualEffectsSource}\nglobalThis.__VisualEffects = VisualEffects;`, context);
   assert.equal(context.__VisualEffects.arePersistentEffectsEnabled(), true);
   assert.equal(context.__VisualEffects.setPersistentEffectsEnabled(true), true);
-  assert.equal(storage.get("tutien.persistentEffects.v3"), "true");
   assert.equal(context.__VisualEffects.setPersistentEffectsEnabled(false), false);
-  assert.equal(storage.get("tutien.persistentEffects.v3"), "false");
+  assert.equal(context.__VisualEffects.arePersistentEffectsEnabled(), false);
 });
 
 test("auto-pickup selects only nearby drops, nearest first, and stops when disabled", () => {
@@ -823,7 +812,7 @@ test("buff-effect toggle exposes hidden and visible state to the HUD", () => {
 });
 
 test("short landscape starts with compact HUD and the toggle restores all panels", () => {
-  const { ui, elements, hudPreferences } = uiHarness();
+  const { ui, elements, syncedPreferences } = uiHarness();
   const screen = elements.get("screen-game");
   const button = elements.get("btn-hud-layout");
 
@@ -834,7 +823,7 @@ test("short landscape starts with compact HUD and the toggle restores all panels
   assert.equal(ui.toggleHudLayout(), false);
   assert.equal(screen.classList.contains("hud-compact"), false);
   assert.equal(button.getAttribute("aria-expanded"), "true");
-  assert.equal(hudPreferences.get("tutien.hud-layout.v1"), "expanded");
+  assert.equal(syncedPreferences.at(-1)?.hudCompact, false);
 });
 
 test("a portal next to the spawn point stays locked until the player walks away from the spawn or the portal", async () => {

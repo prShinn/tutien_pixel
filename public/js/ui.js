@@ -85,10 +85,49 @@ const SKILL_FORM_GLYPHS = Object.freeze({
   crescent: "crescent", blade: "blade", shatter: "burst", fireball: "orb",
 });
 
+const ITEM_CATALOG_V2_CODES = new Set([
+  "am_armor_am_linh_ao", "am_boots_am_hanh_hai", "am_hat_am_da_mu", "am_ring_am_hon_nhan", "am_weapon_am_da_dao", "am_weapon_u_minh_kiem",
+  "amulet_ngoc_boi", "armor_ao_vai", "armor_dao_bao_thanh_van", "belt_da_tho", "boots_giay_co", "boots_giay_da_soi",
+  "com_amulet_ho_the_boi", "com_armor_linh_khi_ao", "com_belt_linh_cuong_dai", "com_boots_van_hanh_hai", "com_hat_linh_can_mu",
+  "com_pants_linh_van_quan", "com_ring_linh_ngoc_nhan", "com_weapon_bach_tinh_kiem", "com_weapon_nguy_nguyen_kiem",
+  "dan_chan_nguyen", "dan_dai_dao", "dan_dai_de", "dan_de_nguyen", "dan_hu_khong", "dan_hu_vuong",
+  "dan_khi_ngung", "dan_ly_hop", "dan_phi_thang", "dan_sieu_pham", "dan_than_hanh", "dan_thanh_vi",
+  "duong_huyet_12", "duong_huyet_20", "duong_huyet_5", "duong_huyet_7", "elixir_tu_vi_ha", "elixir_tu_vi_trung",
+  "hat_khan_cot_da", "hat_non_la", "hoa_armor_hoa_linh_ao", "hoa_armor_thien_yem_bao", "hoa_hat_liet_hoa_mu",
+  "hoa_pants_hoa_linh_quan", "hoa_ring_hoa_tam_nhan", "hoa_weapon_hoa_linh_truong", "hoa_weapon_thien_viem_kiem",
+  "huyet_binh_100", "huyet_binh_50", "huyet_binh_70", "huyet_binh_90", "huyet_ngoc_nho",
+  "kim_armor_bach_kim_giap", "kim_armor_thiet_giap", "kim_boots_kim_hai", "kim_hat_thiet_mu", "kim_ring_kim_nhan",
+  "kim_weapon_bach_kim_kiem", "kim_weapon_thiet_kiem", "linh_can_ngoc_tuy", "loi_armor_loi_linh_ao", "loi_hat_loi_dien_mu",
+  "loi_pants_loi_linh_quan", "loi_ring_loi_hanh_nhan", "loi_weapon_thien_loi_kiem", "loi_weapon_thien_loi_truong",
+  "mat_da_thu", "mat_hoa_tinh", "mat_huyet_nguyet_tinh", "mat_lang_nanh", "mat_linh_chi", "mat_quang_sat", "mat_thao_duoc", "mat_yeu_dan_so",
+  "moc_armor_linh_moc_ao", "moc_armor_sinh_moc_bao", "moc_belt_co_linh_dai", "moc_hat_lien_hoa_mu", "moc_ring_re_linh_nhan",
+  "moc_weapon_con_mu_linh", "moc_weapon_ngoc_truc_truong", "ngan_phieu_xu_250", "pants_quan_da_thu", "pants_quan_vai",
+  "phong_armor_phong_linh_ao", "phong_boots_phong_hanh_hai", "phong_hat_thanh_phong_mu", "phong_ring_phong_hanh_nhan",
+  "phong_weapon_cuong_phong_kiem", "phong_weapon_thanh_phong_kiem", "phu_tay_tuy", "potion_tay_tuy", "potion_tieu_hoan", "potion_tu_khi",
+  "quang_amulet_quang_minh_boi", "quang_armor_anh_duong_ao", "quang_hat_quang_mien", "quang_ring_anh_sang_nhan",
+  "quang_weapon_quang_minh_truong", "quang_weapon_thien_quang_kiem", "ring_dong_tram", "ring_thach_anh", "skill_book",
+  "stone_linh_nho", "sword_bao_khi_1", "thien_tai_dia_bao", "tho_armor_cu_thach_giap", "tho_armor_dia_mach_giap",
+  "tho_belt_cu_thach_dai", "tho_hat_tho_than_mu", "tho_ring_dai_dia_nhan", "tho_weapon_dia_cui_thuong", "tho_weapon_son_ha_truc_kiem",
+  "thuy_amulet_bang_linh_boi", "thuy_armor_bang_ha_ao", "thuy_armor_hai_vuong_bao", "thuy_hat_bang_tinh_mu",
+  "thuy_ring_thuy_ngoc_nhan", "thuy_weapon_hai_trieu_kiem", "thuy_weapon_thuy_long_truong", "tui_can_khon_10",
+  "weapon_dao_sat", "weapon_kiem_go", "weapon_truc_kiem",
+]);
+const ITEM_CATALOG_V2_ALIASES = Object.freeze({
+  stone_linh_trung: "stone_linh_nho",
+  stone_linh_cuc: "stone_linh_nho",
+  thuong_pham_linh_tinh: "stone_linh_nho",
+  potion_linh_hoan_trung: "potion_tieu_hoan",
+  potion_dai_hoan: "potion_tieu_hoan",
+  potion_ngung_khi_trung: "potion_tu_khi",
+});
+
 const UI = {
   _lastEqHash: "",
   selectedInventoryIndex: -1,
-  _lastLog: { msg: "", at: 0, node: null, count: 0 },
+  activeChatTab: "world",
+  _lastWhisperTarget: "",
+  _lastToast: { text: "", at: 0 },
+  _lastLog: { msg: "", cls: "", channel: "", at: 0, node: null, count: 0 },
   inventoryCapacity(player = S.player) {
     const invBase = CFG.INV_BASE || 40;
     const invMax = CFG.INV_MAX || 80;
@@ -123,6 +162,20 @@ const UI = {
     if (trimmed.length <= 24000 && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) return trimmed;
     return "";
   },
+  resolveItemImage(item) {
+    const rawCustom = item && (item.img || (typeof item.icon === "string" && (item.icon.includes("/") || item.icon.endsWith(".png") || item.icon.endsWith(".svg")) ? item.icon : ""));
+    const explicit = this.itemImageSource(rawCustom);
+    if (explicit) return explicit;
+    const rawCode = String(item?.itemCode || item?.id || "").trim().toLowerCase();
+    if (!rawCode) return "";
+    const codes = ITEM_CATALOG_V2_CODES;
+    if (codes.has(rawCode)) return `./assets/items/catalog-v2/${rawCode}.png`;
+    const alias = ITEM_CATALOG_V2_ALIASES[rawCode];
+    if (alias && codes.has(alias)) return `./assets/items/catalog-v2/${alias}.png`;
+    const basePill = rawCode.replace(/_(trung|thuong|cuc)$/, "");
+    if (basePill !== rawCode && codes.has(basePill)) return `./assets/items/catalog-v2/${basePill}.png`;
+    return "";
+  },
   createPixelIcon(item, slotHint = "", extraClass = "") {
     const icon = document.createElement("span");
     if (slotHint === "skill") {
@@ -131,10 +184,7 @@ const UI = {
       this.applySkillIcon(icon, item);
       return icon;
     }
-    const rawCustom = item && (item.img || (typeof item.icon === "string" && (item.icon.includes("/") || item.icon.endsWith(".png") || item.icon.endsWith(".svg")) ? item.icon : ""));
-    const catalogCode = item?.itemCode || item?.id;
-    const customImg = this.itemImageSource(rawCustom)
-      || this.itemImageSource(catalogCode ? `./assets/items/catalog-v2/${String(catalogCode).toLowerCase()}.png` : "");
+    const customImg = this.resolveItemImage(item);
     const artClass = customImg ? "item-image-icon" : `${this.pixelIconClass(item, slotHint)} item-art-icon`;
     icon.className = `pixel-icon ${artClass}${extraClass ? ` ${extraClass}` : ""}`;
     icon.setAttribute("aria-hidden", "true");
@@ -241,15 +291,23 @@ const UI = {
     const text = document.getElementById("death-message");
     if (text) text.textContent = String(message || "");
   },
-  toggleChat() {
-    if (typeof Sound !== "undefined") Sound.play("click");
+  toggleChat(force) {
+    if (typeof Sound !== "undefined" && (force === undefined || force === true)) Sound.play("click");
     const el = document.getElementById("chat-bar");
-    if (el) {
-      el.style.display = (el.style.display === "none") ? "flex" : "none";
-      if (el.style.display === "flex") {
-        document.getElementById("chat-inp").focus();
-      }
+    if (!el) return false;
+    const isOpen = el.style.display === "flex";
+    const open = typeof force === "boolean" ? force : !isOpen;
+    el.style.display = open ? "flex" : "none";
+    const inp = document.getElementById("chat-inp");
+    if (open) {
+      const chatLogBox = document.getElementById("kpah-chat-log");
+      if (chatLogBox?.classList) chatLogBox.classList.remove("idle-faded");
+      clearTimeout(this._logFadeTimer);
+      inp?.focus?.();
+    } else if (inp && typeof document !== "undefined" && document.activeElement === inp) {
+      inp.blur?.();
     }
+    return open;
   },
   async toggleContinent() {
     if (typeof Sound !== "undefined") Sound.play("click");
@@ -311,6 +369,21 @@ const UI = {
     const el = document.getElementById("loading-screen");
     if (el) el.style.display = "none";
   },
+  showMapBanner(mapName, isSafe = false) {
+    const banner = document.getElementById("map-entry-banner");
+    if (!banner || !mapName) return;
+    const nameEl = document.getElementById("map-entry-name");
+    const subEl = document.getElementById("map-entry-sub");
+    if (nameEl) nameEl.textContent = `— ${mapName} —`;
+    if (subEl) subEl.textContent = isSafe ? "Khu An Toàn · Miễn Chiến" : "Khu Dã Ngoại · Có Yêu Thú";
+    banner.hidden = false;
+    if (banner.classList && typeof banner.classList.add === "function") banner.classList.add("show");
+    clearTimeout(this._mapBannerTimer);
+    this._mapBannerTimer = setTimeout(() => {
+      if (banner.classList && typeof banner.classList.remove === "function") banner.classList.remove("show");
+      banner.hidden = true;
+    }, 2400);
+  },
   updateVitals(values = null) {
     const p = values || S.player;
     if (!p) return;
@@ -320,6 +393,13 @@ const UI = {
     const hpBar = document.getElementById("b-hp");
     if (hpText) hpText.textContent = `${hp}/${maxHp}`;
     if (hpBar) hpBar.style.width = `${Math.min(100, Math.max(0, Math.floor((hp / maxHp) * 100)))}%`;
+    const vig = document.getElementById("low-hp-vignette");
+    if (vig && vig.classList && typeof vig.classList.toggle === "function") {
+      const lowHp = hp > 0 && (hp / maxHp) <= 0.3;
+      if (typeof vig.classList.contains !== "function" || vig.classList.contains("active") !== lowHp) {
+        vig.classList.toggle("active", lowHp);
+      }
+    }
 
     const mp = Math.floor(Number(p.mp) || 0);
     const maxMp = Math.max(1, Math.floor(Number(p.maxMp) || 100));
@@ -360,14 +440,84 @@ const UI = {
     if (nameEl) nameEl.textContent = target.name || "Mục tiêu";
     const levelEl = document.getElementById("target-level");
     if (levelEl) levelEl.textContent = `Lv.${target.level || 1}`;
+    const elem = target.element || (Array.isArray(target.nguHanh) ? (target.nguHanh[0] || "VÔ") : (target.nguHanh || "VÔ"));
     const elemEl = document.getElementById("target-elem");
     if (elemEl) {
-      const elem = target.element || (Array.isArray(target.nguHanh) ? (target.nguHanh[0] || "VÔ") : (target.nguHanh || "VÔ"));
       elemEl.textContent = elem;
       elemEl.className = `target-badge elem elem-${String(elem).toLowerCase()}`;
     }
     const avatar = document.getElementById("target-avatar");
     if (avatar) avatar.textContent = target.icon || (Combat.isPlayerTarget(target) ? "🧑" : "👾");
+    const partyBtn = document.getElementById("target-party-btn");
+    const whisperBtn = document.getElementById("target-whisper-btn");
+    const inspectBtn = document.getElementById("target-inspect-btn");
+    const isPlayer = Combat.isPlayerTarget(target);
+    if (whisperBtn) whisperBtn.hidden = !isPlayer;
+    if (inspectBtn) inspectBtn.hidden = !isPlayer;
+    const targetTitleEl = document.getElementById("target-title");
+    if (targetTitleEl) {
+      const rawTitle = isPlayer && target.imperialTitle ? String(target.imperialTitle).trim() : "";
+      if (rawTitle) {
+        const isEmperor = rawTitle.endsWith("Đại Đế");
+        targetTitleEl.textContent = isEmperor ? `👑 ${rawTitle}` : rawTitle;
+        targetTitleEl.className = `target-badge target-title-badge ${isEmperor ? "is-daide" : "is-nguyde"}`;
+        targetTitleEl.hidden = false;
+      } else {
+        targetTitleEl.textContent = "";
+        targetTitleEl.className = "target-badge target-title-badge";
+        targetTitleEl.hidden = true;
+      }
+    }
+    const mType = !isPlayer ? String(target.type || "").toUpperCase() : "";
+    if (targetEl.dataset) {
+      targetEl.dataset.rank = mType === "BOSS" ? "boss" : (mType === "ELITE" ? "elite" : "normal");
+    }
+    const rankEl = document.getElementById("target-rank");
+    if (rankEl) {
+      if (mType === "BOSS") {
+        rankEl.textContent = "👑 BOSS";
+        rankEl.hidden = false;
+      } else if (mType === "ELITE") {
+        rankEl.textContent = "★ Tinh Anh";
+        rankEl.hidden = false;
+      } else {
+        rankEl.textContent = "";
+        rankEl.hidden = true;
+      }
+    }
+    const affinityEl = document.getElementById("target-affinity");
+    if (affinityEl) {
+      const upperElem = String(elem || "").toUpperCase();
+      if (typeof affinityProfile === "function" && S.player?.linhCan && upperElem && upperElem !== "VÔ") {
+        const prof = affinityProfile(String(S.player.linhCan).toUpperCase(), upperElem);
+        if (prof.relation === "khac" || (prof.relation === "dac_biet" && prof.multiplier > 1.02)) {
+          affinityEl.textContent = "▲ Khắc chế";
+          if (affinityEl.dataset) affinityEl.dataset.rel = "adv";
+          affinityEl.hidden = false;
+        } else if (prof.relation === "bi_khac" || (prof.relation === "dac_biet" && prof.multiplier < 0.98)) {
+          affinityEl.textContent = "▼ Bị khắc";
+          if (affinityEl.dataset) affinityEl.dataset.rel = "dis";
+          affinityEl.hidden = false;
+        } else {
+          affinityEl.textContent = "";
+          affinityEl.hidden = true;
+        }
+      } else {
+        affinityEl.textContent = "";
+        affinityEl.hidden = true;
+      }
+    }
+    if (partyBtn) {
+      const canInvite = isPlayer
+        && typeof PartyUI !== "undefined"
+        && !PartyUI.isTeammate(target)
+        && (!S.party || (PartyUI.isLeader() && (S.party.members?.length || 0) < (Number(S.party.maxSize) || 4)));
+      partyBtn.hidden = !canInvite;
+    }
+    const attackBtn = document.getElementById("target-attack-btn");
+    if (attackBtn) {
+      attackBtn.hidden = isPlayer && !Combat.canAttackPlayer(target);
+    }
     const hp = Math.max(0, Math.floor(Number(target.hp ?? target.maxHp ?? 100)));
     const maxHp = Math.max(1, Math.floor(Number(target.maxHp) || 100));
     const hpBar = document.getElementById("target-hp-bar");
@@ -377,18 +527,136 @@ const UI = {
     const statusEl = document.getElementById("target-status");
     if (statusEl) {
       const styles = typeof MONSTER_STATUS_STYLE !== "undefined" ? MONSTER_STATUS_STYLE : {};
+      const isWindup = !isPlayer && target.state === "windup";
       const labels = (Array.isArray(target.statusEffects) ? target.statusEffects : [])
         .map((effect) => styles[effect?.type]?.label)
         .filter(Boolean);
+      if (isWindup) labels.unshift("⚠ ĐANG TỤ CHIÊU!");
       const text = labels.join(" · ");
       if (statusEl.textContent !== text) statusEl.textContent = text;
+      if (statusEl.classList && typeof statusEl.classList.toggle === "function") {
+        statusEl.classList.toggle("is-windup", isWindup);
+      }
       statusEl.hidden = !text;
+    }
+    this.updateTargetRange(target);
+  },
+  updateTargetRange(target = S.target) {
+    const rangeEl = document.getElementById("target-range");
+    if (!rangeEl) return;
+    if (!target || target.dead || !S.player || typeof Combat?.distanceTo !== "function") {
+      rangeEl.hidden = true;
+      return;
+    }
+    const d = Combat.distanceTo(target);
+    if (!Number.isFinite(d)) {
+      rangeEl.hidden = true;
+      return;
+    }
+    const basicRange = typeof Combat?.basicRange === "function" ? Combat.basicRange(S.player) : 20;
+    const inRange = d <= basicRange;
+    const text = inRange ? "● Trong tầm" : `↗ ${Math.max(1, Math.round(d))} ô`;
+    if (rangeEl.textContent !== text) rangeEl.textContent = text;
+    if (rangeEl.dataset) rangeEl.dataset.inRange = inRange ? "1" : "0";
+    rangeEl.hidden = false;
+  },
+  updateQuickHealBadge() {
+    const countEl = document.getElementById("quick-heal-count");
+    const btn = document.getElementById("btn-quick-heal");
+    if (!countEl && !btn) return;
+    const count = typeof Inventory !== "undefined" && typeof Inventory.countHealPotions === "function"
+      ? Inventory.countHealPotions()
+      : 0;
+    const text = String(count);
+    if (countEl && countEl.textContent !== text) countEl.textContent = text;
+    if (btn?.classList && typeof btn.classList.toggle === "function") {
+      btn.classList.toggle("is-empty", count <= 0);
+    }
+  },
+  _findNearestContextInteract() {
+    const p = S.player;
+    if (!p || p.dead) return null;
+    const npcRange = Number(typeof CFG !== "undefined" ? CFG.INTERACTION_RANGE : 34) || 34;
+    let bestNpc = null;
+    let bestNpcDist = npcRange;
+    for (const npc of (Array.isArray(S.npcs) ? S.npcs : [])) {
+      if (!npc || (npc.used && npc.type === "chest")) continue;
+      const d = Math.hypot((Number(npc.px) || 0) - (Number(p.px) || 0), (Number(npc.py) || 0) - (Number(p.py) || 0));
+      if (d < bestNpcDist) {
+        bestNpcDist = d;
+        bestNpc = npc;
+      }
+    }
+    if (bestNpc) {
+      const label = bestNpc.type === "shop" ? "Cửa hàng" : (bestNpc.type === "chest" ? "Mở rương" : "Nói chuyện");
+      return { mode: "npc", target: bestNpc, label, key: `npc:${bestNpc.id || bestNpc.name}:${label}` };
+    }
+    const ts = Number(typeof CFG !== "undefined" ? CFG.TS : 1) || 1;
+    let bestDrop = null;
+    let bestDropDist = 28;
+    for (const drop of (Array.isArray(S.groundItems) ? S.groundItems : [])) {
+      if (!drop) continue;
+      const dx = (Number(drop.x) || 0) * ts + ts / 2 - (Number(p.px) || 0);
+      const dy = (Number(drop.y) || 0) * ts + ts / 2 - (Number(p.py) || 0);
+      const d = Math.hypot(dx, dy);
+      if (d <= bestDropDist) {
+        bestDropDist = d;
+        bestDrop = drop;
+      }
+    }
+    if (bestDrop) {
+      return { mode: "loot", target: bestDrop, label: "Nhặt đồ", key: `loot:${bestDrop.id}` };
+    }
+    return null;
+  },
+  updateContextControls() {
+    if (S.target) this.updateTargetRange(S.target);
+    const btn = document.getElementById("btn-quick-interact");
+    if (!btn) return;
+    const hit = this._findNearestContextInteract();
+    const key = hit ? hit.key : "";
+    if (this._lastContextInteractKey === key) return;
+    this._lastContextInteractKey = key;
+    if (!hit) {
+      btn.hidden = true;
+      return;
+    }
+    const labelEl = document.getElementById("quick-interact-label");
+    if (labelEl) labelEl.textContent = hit.label;
+    if (btn.dataset) btn.dataset.mode = hit.mode;
+    btn.hidden = false;
+  },
+  triggerQuickInteract() {
+    const hit = this._findNearestContextInteract();
+    if (!hit) return;
+    if (hit.mode === "npc" && typeof World !== "undefined") {
+      World.checkNpcInteract?.();
+    } else if (hit.mode === "loot" && typeof Net !== "undefined") {
+      Net.pickupLoot?.(hit.target.id);
     }
   },
   update() {
     if (!S.player) return;
     const p = S.player;
     document.getElementById("ui-name").textContent = p.name;
+    const titleEl = document.getElementById("ui-title");
+    if (titleEl) {
+      const rawTitle = p.imperialTitle ? String(p.imperialTitle).trim() : "";
+      if (rawTitle) {
+        const isEmperor = rawTitle.endsWith("Đại Đế");
+        titleEl.textContent = isEmperor ? `👑 ${rawTitle}` : rawTitle;
+        titleEl.className = `hud-title-badge ${isEmperor ? "is-daide" : "is-nguyde"}`;
+        titleEl.title = isEmperor
+          ? `Đế Vị Top #${p.throneSeat || "?"} — Nhấp để đổi Phong Hào Đại Đế`
+          : "Danh hiệu Ngụy Đế (Đã đạt cảnh giới Đại Đế · Cần vào Top 10 Đế Vị để nhận phong hào Đại Đế)";
+        titleEl.hidden = false;
+      } else {
+        titleEl.textContent = "";
+        titleEl.className = "hud-title-badge";
+        titleEl.title = "";
+        titleEl.hidden = true;
+      }
+    }
     const profileName = document.getElementById("ui-profile-name");
     if (profileName) profileName.textContent = p.name || "Tu sĩ";
     const profileAvatar = document.getElementById("ui-profile-avatar");
@@ -488,6 +756,7 @@ const UI = {
 
     this.renderEquipment();
     SkillSystem.renderSkillBar();
+    this.updateQuickHealBadge?.();
     if (typeof AlchemyUI !== "undefined") AlchemyUI.onPlayerSync?.();
   },
 
@@ -831,6 +1100,7 @@ const UI = {
       useBtn.disabled = !selected;
       useBtn.textContent = selected && (selected.type || selected.loai) === "EQUIPMENT" ? "⚔️ Trang bị" : "✦ Dùng";
     }
+    this.updateQuickHealBadge?.();
   },
 
   selectInventoryItem(index) {
@@ -890,6 +1160,7 @@ const UI = {
   toggleBuffEffects() {
     const enabled = VisualEffects.setPersistentEffectsEnabled(!VisualEffects.arePersistentEffectsEnabled());
     this.updateBuffEffectsToggle(enabled);
+    if (typeof Net !== "undefined") Net.syncPreferences?.({ buffEffects: enabled });
     return enabled;
   },
 
@@ -1021,13 +1292,56 @@ const UI = {
     scheduleFade();
   },
 
+  HUD_SCALE_MODES: ["auto", "small", "normal", "large"],
+  _hudScaleMode: "auto",
+
+  computeAutoHudScale(width, height) {
+    const w = Math.max(0, Number(width) || 0);
+    const h = Math.max(0, Number(height) || 0);
+    if (!w || !h || w <= 760) return 1;
+    const ratio = Math.min(w / 1440, h / 860);
+    const raw = ratio < 1 ? Math.max(0.78, ratio) : Math.min(1.32, 1 + (ratio - 1) * 0.65);
+    return Math.round(raw * 100) / 100;
+  },
+
+  applyHudScale(mode = this._hudScaleMode) {
+    const nextMode = this.HUD_SCALE_MODES.includes(mode) ? mode : "auto";
+    this._hudScaleMode = nextMode;
+    const w = typeof window !== "undefined" ? Number(window.innerWidth) || 0 : 1440;
+    const h = typeof window !== "undefined" ? Number(window.innerHeight) || 0 : 900;
+    const presets = { small: 0.84, normal: 1.0, large: 1.18 };
+    const rawScale = w <= 760 ? 1 : (nextMode === "auto" ? this.computeAutoHudScale(w, h) : presets[nextMode]);
+    const scale = Math.max(0.76, Math.min(1.35, Math.round(rawScale * 100) / 100));
+    const screen = typeof document !== "undefined" ? document.getElementById("screen-game") : null;
+    if (screen?.style?.setProperty) screen.style.setProperty("--hud-scale", String(scale));
+    const label = typeof document !== "undefined" ? document.getElementById("hud-scale-state") : null;
+    if (label) {
+      const names = {
+        auto: `GUI: Tự động (${Math.round(scale * 100)}%)`,
+        small: "GUI: Nhỏ",
+        normal: "GUI: Chuẩn",
+        large: "GUI: Lớn",
+      };
+      label.textContent = names[nextMode] || names.auto;
+    }
+    return scale;
+  },
+
+  initializeHudScale(savedMode = "auto") {
+    return this.applyHudScale(this.HUD_SCALE_MODES.includes(savedMode) ? savedMode : "auto");
+  },
+
+  cycleHudScale() {
+    const idx = this.HUD_SCALE_MODES.indexOf(this._hudScaleMode);
+    const next = this.HUD_SCALE_MODES[(idx + 1) % this.HUD_SCALE_MODES.length];
+    if (typeof Net !== "undefined") Net.syncPreferences?.({ hudScale: next });
+    return this.applyHudScale(next);
+  },
+
   initializeHudLayout() {
-    let saved = null;
-    try { saved = localStorage.getItem("tutien.hud-layout.v1"); } catch { }
-    const compact = saved === null
-      ? window.matchMedia?.("(orientation: landscape) and (max-height: 520px)")?.matches === true
-      : saved === "compact";
+    const compact = window.matchMedia?.("(orientation: landscape) and (max-height: 520px)")?.matches === true;
     this.setHudLayout(compact, false);
+    this.initializeHudScale();
     this.initializeChatAutoFade();
     return compact;
   },
@@ -1086,7 +1400,7 @@ const UI = {
     return compact;
   },
 
-  setHudLayout(compact, persist = true) {
+  setHudLayout(compact, sync = true) {
     const screen = document.getElementById("screen-game");
     if (!screen) return false;
     const isCompact = Boolean(compact);
@@ -1098,9 +1412,7 @@ const UI = {
       button.title = isCompact ? "Mở rộng giao diện" : "Thu gọn giao diện";
       button.textContent = isCompact ? "HUD +" : "HUD −";
     }
-    if (persist) {
-      try { localStorage.setItem("tutien.hud-layout.v1", isCompact ? "compact" : "expanded"); } catch { }
-    }
+    if (sync && typeof Net !== "undefined") Net.syncPreferences?.({ hudCompact: isCompact });
     return isCompact;
   },
 
@@ -1163,49 +1475,299 @@ const UI = {
     return this.openDialog({ title, message, confirmText: "Đã hiểu" });
   },
 
+  setChatTab(tab) {
+    const validTabs = ["world", "party", "whisper", "guild", "system"];
+    const next = validTabs.includes(tab) ? tab : "world";
+    this.activeChatTab = next;
+    const chatBox = document.getElementById("kpah-chat-log");
+    if (chatBox?.dataset) chatBox.dataset.chatTab = next;
+    const tabs = document.querySelectorAll?.("#chat-tabs .chat-tab");
+    if (tabs) {
+      tabs.forEach((btn) => {
+        const active = btn.dataset?.chatTab === next;
+        btn.classList?.toggle?.("active", active);
+        btn.setAttribute?.("aria-selected", String(active));
+        if (active) {
+          const dot = btn.querySelector?.(".chat-tab-dot");
+          if (dot) dot.hidden = true;
+        }
+      });
+    }
+    const inp = document.getElementById("chat-inp");
+    if (inp) {
+      const placeholders = {
+        world: "Chat Thế giới...",
+        party: "Chat Tổ đội...",
+        whisper: this._lastWhisperTarget
+          ? `Nhắn riêng tới ${this._lastWhisperTarget}... (/w tên tin)`
+          : "Nhắn riêng: /w <tên> <nội dung>",
+        guild: "Chat Bang phái...",
+        system: "Đang xem Hệ thống (gửi sẽ vào Thế giới)",
+      };
+      inp.placeholder = placeholders[next] || "Chat...";
+    }
+    const area = document.getElementById("log-area");
+    if (area) area.scrollTop = area.scrollHeight;
+    return next;
+  },
+
+  showToast(text, kind = "info") {
+    const stack = document.getElementById("hud-toast-stack");
+    if (!stack || typeof document.createElement !== "function") return null;
+    const clean = String(text || "").trim();
+    if (!clean) return null;
+    const now = Date.now();
+    if (this._lastToast?.text === clean && now - Number(this._lastToast.at || 0) < 1800) return null;
+    this._lastToast = { text: clean, at: now };
+    const toast = document.createElement("div");
+    toast.className = `hud-toast hud-toast-${["success", "warning", "error", "info"].includes(kind) ? kind : "info"}`;
+    toast.textContent = clean;
+    stack.appendChild(toast);
+    while (stack.children && stack.children.length > 2) stack.removeChild(stack.firstChild);
+    setTimeout(() => {
+      if (toast.parentNode === stack) stack.removeChild(toast);
+    }, 2600);
+    return toast;
+  },
+
   notify(message, type = "info") {
     if (message === undefined || message === null || String(message).trim() === "") return null;
     const text = String(message).trim();
     const kind = ["success", "warning", "error", "info"].includes(type) ? type : "info";
     const styles = { success: "level", warning: "system", error: "combat", info: "system" };
     const markers = { success: "✓", warning: "⚠", error: "✕", info: "ℹ" };
+    this.showToast(`${markers[kind]} ${text}`, kind);
     return this.log(`${markers[kind]} ${text}`, styles[kind]);
+  },
+
+  _channelForLogClass(messageClass) {
+    if (messageClass === "chat" || messageClass === "world") return "world";
+    if (messageClass === "party") return "party";
+    if (messageClass === "whisper") return "whisper";
+    if (messageClass === "guild") return "guild";
+    return "system";
   },
 
   log(msg, cls = "") {
     const area = document.getElementById("log-area");
     if (!area) return;
     const now = Date.now();
-    const messageClass = ["chat", "combat", "loot", "system", "level"].includes(cls) ? cls : "chat";
-    if (this._lastLog.msg === msg && this._lastLog.cls === messageClass && now - this._lastLog.at < 1400 && this._lastLog.node?.isConnected) {
+    const messageClass = ["chat", "world", "combat", "loot", "system", "level", "party", "whisper", "guild"].includes(cls) ? cls : "chat";
+    const channel = this._channelForLogClass(messageClass);
+    const cssClass = messageClass === "world" ? "chat" : messageClass;
+    if (this._lastLog.msg === msg && this._lastLog.cls === cssClass && this._lastLog.channel === channel && now - this._lastLog.at < 1400 && this._lastLog.node?.isConnected) {
       this._lastLog.at = now;
       this._lastLog.count += 1;
       this._lastLog.node.textContent = `${this._lastLog.node.dataset.base} ×${this._lastLog.count}`;
       return this._lastLog.node;
     }
     const p = document.createElement("p");
-    p.className = `lc lc-${messageClass}`;
+    p.className = `lc lc-${cssClass}`;
+    if (p.dataset) p.dataset.channel = channel;
     const t = new Date().toLocaleTimeString("vi-VN", {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
     });
     const base = `[${t}] ${msg}`;
-    p.dataset.base = base;
+    if (p.dataset) p.dataset.base = base;
     p.textContent = base;
     area.appendChild(p);
-    this._lastLog = { msg, cls: messageClass, at: now, node: p, count: 1 };
-    area.scrollTop = area.scrollHeight;
-    while (area.children.length > 150) area.removeChild(area.firstChild);
-    const chatLogBox = document.getElementById("kpah-chat-log");
-    if (chatLogBox) {
-      chatLogBox.classList.remove("idle-faded");
-      clearTimeout(this._logFadeTimer);
-      this._logFadeTimer = setTimeout(() => {
-        chatLogBox.classList.add("idle-faded");
-      }, 6000);
+    this._lastLog = { msg, cls: cssClass, channel, at: now, node: p, count: 1 };
+
+    // Cap riêng từng kênh tối đa 60 dòng để log Hệ thống không làm trôi mất tin chat.
+    const children = area.children;
+    if (children && children.length > 60) {
+      let channelCount = 0;
+      let oldestNode = null;
+      for (let i = 0; i < children.length; i += 1) {
+        const node = children[i];
+        if ((node.dataset?.channel || "world") === channel) {
+          if (!oldestNode) oldestNode = node;
+          channelCount += 1;
+        }
+      }
+      if (channelCount > 60 && oldestNode) area.removeChild(oldestNode);
+    }
+
+    const activeTab = this.activeChatTab || "world";
+    if (channel === activeTab) {
+      area.scrollTop = area.scrollHeight;
+      const chatLogBox = document.getElementById("kpah-chat-log");
+      if (chatLogBox) {
+        chatLogBox.classList.remove("idle-faded");
+        clearTimeout(this._logFadeTimer);
+        this._logFadeTimer = setTimeout(() => {
+          chatLogBox.classList.add("idle-faded");
+        }, 6000);
+      }
+    } else if (["world", "party", "whisper", "guild"].includes(channel)) {
+      const tabBtn = document.querySelector?.(`#chat-tabs .chat-tab[data-chat-tab="${channel}"]`);
+      const dot = tabBtn?.querySelector?.(".chat-tab-dot");
+      if (dot) dot.hidden = false;
     }
     return p;
+  },
+
+  whisperTarget(targetName) {
+    const target = targetName ? { name: targetName } : S.target;
+    const name = String(target?.name || "").trim();
+    if (!name || (!targetName && typeof Combat !== "undefined" && !Combat.isPlayerTarget(target))) {
+      this.notify("Hãy chọn một người chơi để nhắn riêng.", "warning");
+      return;
+    }
+    this._lastWhisperTarget = name;
+    this.setChatTab("whisper");
+    this.toggleChat(true);
+  },
+
+  async inspectTarget(targetArg) {
+    const target = targetArg || S.target;
+    if (!target || typeof Combat === "undefined" || !Combat.isPlayerTarget(target)) {
+      this.notify("Hãy chọn một người chơi để xem thông tin.", "warning");
+      return;
+    }
+    if (typeof Net === "undefined" || typeof Net.command !== "function") return;
+    const payload = {};
+    if (target.id || target.socketId) payload.targetSocketId = target.id || target.socketId;
+    if (target.userId) payload.targetUserId = target.userId;
+    const res = await Net.command("player.inspect", payload);
+    if (!res?.ok || !res.result?.player) {
+      this.notify(res?.error?.message || "Không lấy được thông tin đạo hữu này.", "warning");
+      return;
+    }
+    this.showPlayerInspectModal(res.result.player);
+  },
+
+  showPlayerInspectModal(info) {
+    if (!info || document.querySelector("dialog.game-dialog[open]")) return;
+    const profLabels = { MELEE: "Kiếm Khách", ARCHER: "Cung Thủ", MAGE: "Pháp Sư" };
+    const rootName = info.root?.name || info.linhCan || "Kim";
+    const pkText = info.pkMode === "TAN_SAT" ? "⚔ Tàn sát" : "🕊 Tu luyện";
+    const st = info.derivedStats || {};
+    const eqEntries = Object.entries(info.equipment || {}).filter(([, item]) => Boolean(item));
+    const slotNames = {
+      weapon: "Vũ khí", armor: "Giáp", pants: "Quần", boots: "Giày",
+      hat: "Mũ", gloves: "Tay", ring: "Nhẫn", amulet: "Bội", belt: "Đai", gem: "Linh ngọc", mount: "Thú cưỡi",
+    };
+    const rawInspectTitle = info.imperialTitle ? String(info.imperialTitle).trim() : "";
+    const inspectEmperor = rawInspectTitle.endsWith("Đại Đế");
+    const inspectTitleText = inspectEmperor
+      ? `👑 ${rawInspectTitle} (Top #${info.throneSeat || info.powerRank || "?"})`
+      : (rawInspectTitle || "Chưa có (Cần cảnh giới Đại Đế)");
+    const rows = [
+      { label: "Danh hiệu", value: inspectTitleText },
+      { label: "Cảnh giới", value: `${info.tenCanhGioi || "Luyện Thể"} · Tầng ${Number(info.realmStage || 1)}` },
+      { label: "Nghề / Linh căn", value: `${profLabels[info.profession] || "Tu sĩ"} · ${rootName}` },
+      { label: "Lực chiến · Trạng thái", value: `${Number(info.combatPower || 0).toLocaleString()} · ${pkText}` },
+      { label: "Công / Thủ", value: `${Math.floor(Number(st.atk || 0))} / ${Math.floor(Number(st.def || 0))}` },
+    ];
+    for (const [slot, item] of eqEntries.slice(0, 5)) {
+      const plus = Number(item.enhanceLevel || 0) > 0 ? ` +${item.enhanceLevel}` : "";
+      rows.push({ label: slotNames[slot] || slot, value: `${item.name || item.tenDo || item.itemCode || item.id}${plus}` });
+    }
+    if (!eqEntries.length) rows.push({ label: "Trang bị", value: "Chưa mang trang bị" });
+    void this.openDialog({
+      title: `🪪 Đạo Hữu: ${info.name || "Ẩn danh"}`,
+      message: info.inSameMap ? "Đang ở cùng bản đồ với bạn." : "Hiện không đứng gần bạn.",
+      rows,
+      confirmText: "Đóng",
+    });
+  },
+
+  openImperialTitleModal({ seat = S.player?.throneSeat, loserName = "" } = {}) {
+    const mySeat = Number(seat || S.player?.throneSeat || 0);
+    if (!(mySeat >= 1 && mySeat <= 10)) {
+      this.notify("Cần đạt cảnh giới Đại Đế và nắm giữ Đế Vị Top 10 mới được đặt phong hào riêng!", "info");
+      return;
+    }
+    if (document.querySelector("dialog.game-dialog[open]")) return;
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const dialog = make("dialog", "game-dialog");
+    const body = make("div", "game-dialog-body");
+    const intro = loserName
+      ? `Chúc mừng Đạo Hữu đánh bại ${loserName}, đoạt Đế Vị Top #${mySeat}! Nhập phong hào Đại Đế hiển thị trên đầu nhân vật & BXH:`
+      : `Bạn đang nắm giữ Đế Vị Top #${mySeat}. Nhập phong hào hiển thị (2–14 ký tự):`;
+    body.appendChild(make("p", "", intro));
+    const input = make("input", "inp");
+    input.type = "text";
+    input.maxLength = 14;
+    input.placeholder = "Ví dụ: Phong Lôi";
+    input.value = String(S.player?.customTitlePrefix || "");
+    const preview = make("div", "imperial-title-preview", "");
+    const syncPreview = () => {
+      const clean = input.value.replace(/\s+/g, " ").trim().replace(/\s*(đại\s*đế|ngụy\s*đế)\s*$/iu, "").trim();
+      preview.textContent = `Hiển thị: 👑 ${clean ? `${clean} Đại Đế` : "Đại Đế"}`;
+    };
+    syncPreview();
+    input.addEventListener("input", syncPreview);
+    const err = make("div", "demo-register-err");
+    err.setAttribute("role", "alert");
+    body.append(input, preview, err);
+
+    const actions = make("div", "game-dialog-actions");
+    const cancel = make("button", "sbtn", "Để sau");
+    const accept = make("button", "sbtn game-dialog-accept", "Phong Hào");
+    cancel.type = accept.type = "button";
+    actions.append(cancel, accept);
+    dialog.append(make("h3", "game-dialog-title", `👑 PHONG HÀO ĐẠI ĐẾ (#${mySeat})`), body, actions);
+
+    let pending = false;
+    const submit = async () => {
+      if (pending) return;
+      err.textContent = "";
+      const prefix = input.value.replace(/\s+/g, " ").trim();
+      if (!prefix) {
+        err.textContent = "Hãy nhập tên phong hào (vd: Phong Lôi).";
+        return;
+      }
+      pending = true;
+      accept.disabled = true;
+      accept.textContent = "Đang lưu...";
+      try {
+        const res = typeof socket !== "undefined" && socket?.connected && typeof Net.command === "function"
+          ? await Net.command("imperial.set_title", { prefix })
+          : await Net.put(API.PATHS.player.imperialTitle, { prefix });
+        const data = res?.result || res;
+        if (res?.ok === false || !data?.imperialTitle) {
+          throw new Error(res?.error?.message || data?.error || "Không thể đặt phong hào.");
+        }
+        if (S.player) {
+          S.player.imperialTitle = data.imperialTitle;
+          S.player.customTitlePrefix = data.customPrefix || prefix;
+          S.player.throneSeat = data.seat || mySeat;
+          S.player.powerRank = data.seat || mySeat;
+        }
+        UI.update?.();
+        dialog.close();
+        UI.notify(`👑 Đã nhận phong hào: ${data.imperialTitle}!`, "success");
+        if (typeof GameHub !== "undefined" && GameHub.isHubOpen?.() && GameHub._activeTab === "leaderboard") {
+          void GameHub.loadLeaderboard("power");
+        }
+      } catch (e) {
+        err.textContent = e?.message || "Phong hào không hợp lệ.";
+      } finally {
+        pending = false;
+        accept.disabled = false;
+        accept.textContent = "Phong Hào";
+      }
+    };
+    cancel.addEventListener("click", () => dialog.close());
+    accept.addEventListener("click", submit);
+    dialog.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      if (event.key === "Enter" && event.target === input) submit();
+    });
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    input.focus();
   },
 };
 

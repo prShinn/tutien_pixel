@@ -3,15 +3,15 @@
   "configurations": [
     {
       "name": "be",
-      "runtimeExecutable": "C:/Users/nguye/AppData/Local/nvm/v24.22.2/node.exe",
-      "runtimeArgs": ["--env-file=D:/Setup/mine/tutien_pixel_be/.env", "D:/Setup/mine/tutien_pixel_be/src/server.js"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "D:/Work/game/tu-tien-server/tutien_pixel_be", "start"],
       "port": 3800,
       "autoPort": false
     },
     {
       "name": "fe",
-      "runtimeExecutable": "C:/Users/nguye/AppData/Local/nvm/v24.22.2/node.exe",
-      "runtimeArgs": ["server.js"],
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "D:/Work/game/tu-tien-server/tutien_pixel", "start"],
       "port": 3000
     }
   ]

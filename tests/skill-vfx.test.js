@@ -571,3 +571,25 @@ test("Admin VFX mutation failure keeps unsaved form values and does not claim su
   assert.match(admin.elements.get("vfx-save-state").textContent, /Không lưu được/);
   assert.equal(admin.elements.get("vfx-profile-badge").textContent, "Mặc định");
 });
+
+test("profession arrow-fan, arrow-rain, and telegraphImpact render cleanly without errors", () => {
+  const { vfx, draws } = createHarness();
+  const palette = { main: "#62c5b5", light: "#c6f6d2", dark: "#347a81", accent: "#e6f6c4" };
+  assert.equal(vfx.forms.CT_TAN_HOA, "arrow-fan");
+  assert.equal(vfx.forms.CT_THIEN_TIEN, "arrow-rain");
+  assert.equal(vfx.forms.CB_VAN_KIEM, "blade-rain");
+
+  vfx.drawArrowFan({ x: 20, y: 20 }, { x: 80, y: 20 }, palette, 0.5, 4);
+  assert.ok(draws.length > 5, "arrow-fan should draw multiple spread arrows");
+
+  draws.length = 0;
+  vfx.drawArrowRain({ x: 60, y: 60 }, palette, 0.45, 5);
+  assert.ok(draws.length > 5, "arrow-rain should draw ground ring and falling arrows");
+
+  vfx.active = [];
+  vfx.telegraphImpact(100, 120, 48, "HOA");
+  assert.equal(vfx.active.length, 1);
+  assert.equal(vfx.active[0].profile.form, "flame-field");
+  assert.equal(vfx.active[0].profile.aoeRadius, 48);
+  vfx.draw(0, 0, "front");
+});

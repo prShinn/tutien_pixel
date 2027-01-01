@@ -277,8 +277,12 @@
           <div class="target-info">
             <div class="target-name-row">
               <span id="target-name" class="target-name">Yêu Thú</span>
+              <span id="target-title" class="target-badge target-title-badge" hidden></span>
               <span id="target-level" class="target-badge">Lv.1</span>
               <span id="target-elem" class="target-badge elem">Hỏa</span>
+              <span id="target-rank" class="target-badge target-rank" hidden></span>
+              <span id="target-affinity" class="target-badge target-affinity" hidden></span>
+              <span id="target-range" class="target-badge target-range" hidden></span>
             </div>
             <div class="target-hp-wrap">
               <div class="target-hp-fill" id="target-hp-bar" style="width: 100%;"></div>
@@ -287,11 +291,17 @@
             <div id="target-status" class="target-status" role="status" aria-live="polite" hidden></div>
           </div>
           <div class="target-actions">
-            <button class="target-action-btn" onclick="Combat.attackTarget()">Đánh</button>
+            <button id="target-inspect-btn" class="target-action-btn" type="button" onclick="UI.inspectTarget()" title="Xem thông tin & trang bị" hidden>Xem</button>
+            <button id="target-whisper-btn" class="target-action-btn" type="button" onclick="UI.whisperTarget()" title="Nhắn riêng" hidden>Nhắn</button>
+            <button id="target-party-btn" class="target-action-btn target-party-btn" type="button" onclick="PartyUI.inviteTarget()" hidden>Mời đội</button>
+            <button id="target-attack-btn" class="target-action-btn" onclick="Combat.attackTarget()">Đánh</button>
             <button class="target-close-btn" onclick="S.target = null; if (S.player) S.player.combatMove = false;" title="Bỏ chọn">✕</button>
           </div>
         </div>
       </div>
+      <div id="low-hp-vignette" class="low-hp-vignette" aria-hidden="true"></div>
+      <div id="map-entry-banner" class="map-entry-banner" role="status" aria-live="polite" hidden><span id="map-entry-name"></span><small id="map-entry-sub"></small></div>
+      <div id="party-invite-banner" class="party-invite-banner" role="alert" aria-live="polite" hidden></div>
       <!-- 3. KPAH HUD: TOP RIGHT -->
       <div id="kpah-hud-topright">
         <div class="online-badge" id="online-badge">● Offline</div>
@@ -311,6 +321,7 @@
         <div class="hud-bars">
           <div class="hud-name-row">
             <span id="ui-name">—</span>
+            <button type="button" id="ui-title" class="hud-title-badge" hidden onclick="UI.openImperialTitleModal()"></button>
             <span id="ui-realm" class="hud-realm">Luyện Thể</span>
           </div>
           <div class="hud-meta"><span id="ui-role">Chưa có nghề</span><span id="ui-root">Chưa định linh căn</span><span>OVR <b id="ui-ovr">0</b></span></div>
@@ -325,6 +336,8 @@
           <div id="hud-skill-effects" class="hud-skill-effects" role="status" aria-label="Hiệu ứng kỹ năng đang có" aria-live="polite" hidden></div>
         </div>
       </div>
+
+      <aside id="party-hud" class="party-hud" aria-label="Tổ đội"></aside>
 
       <aside id="quest-tracker" class="quest-tracker" style="display:none;" aria-live="polite">
         <div class="quest-tracker-head">
@@ -344,10 +357,18 @@
 
       <!-- 4. KPAH HUD: BOTTOM LEFT (Menu / Chat) -->
       <div id="kpah-hud-bottomleft">
-        <div id="kpah-chat-log">
+        <div id="hud-toast-stack" class="hud-toast-stack" role="status" aria-live="polite"></div>
+        <div id="kpah-chat-log" data-chat-tab="world">
+          <div class="chat-tabs" id="chat-tabs" role="tablist" aria-label="Kênh trò chuyện">
+            <button type="button" class="chat-tab active" role="tab" aria-selected="true" data-chat-tab="world" onclick="UI.setChatTab('world')">Thế giới<span class="chat-tab-dot" hidden></span></button>
+            <button type="button" class="chat-tab" role="tab" aria-selected="false" data-chat-tab="party" onclick="UI.setChatTab('party')">Tổ đội<span class="chat-tab-dot" hidden></span></button>
+            <button type="button" class="chat-tab" role="tab" aria-selected="false" data-chat-tab="whisper" onclick="UI.setChatTab('whisper')">Riêng<span class="chat-tab-dot" hidden></span></button>
+            <button type="button" class="chat-tab" role="tab" aria-selected="false" data-chat-tab="guild" onclick="UI.setChatTab('guild')">Bang phái<span class="chat-tab-dot" hidden></span></button>
+            <button type="button" class="chat-tab" role="tab" aria-selected="false" data-chat-tab="system" onclick="UI.setChatTab('system')">Hệ thống<span class="chat-tab-dot" hidden></span></button>
+          </div>
           <div id="log-area" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Chat và thông báo trong game"></div>
           <div id="chat-bar" style="display:none;">
-            <input class="inp" id="chat-inp" placeholder="Chat..." maxlength="100"/>
+            <input class="inp" id="chat-inp" placeholder="Chat Thế giới..." maxlength="100"/>
             <button id="chat-send" onclick="Net.sendChat()">Gửi</button>
           </div>
         </div>
@@ -358,23 +379,33 @@
           <button class="kpah-btn" type="button" aria-label="Mở phúc lợi và điểm danh" title="Phúc Lợi · Điểm Danh" onclick="GameHub.openHub('checkin')"><span aria-hidden="true">🎁</span><span class="hub-btn-label">Phúc Lợi</span><span class="hub-dot" id="hub-badge" hidden></span></button>
           <button class="kpah-btn" type="button" aria-label="Mở Kỳ Trân Các" title="Kỳ Trân Các (Bạc)" onclick="GameHub.openHub('premium')"><span aria-hidden="true">🥈</span><span class="hub-btn-label">Kỳ Trân</span></button>
           <button class="kpah-btn" type="button" aria-label="Mở bản đồ đại lục" title="Bản đồ đại lục" onclick="UI.toggleContinent()"><span class="pixel-icon icon-map" aria-hidden="true"></span><span class="hub-btn-label">Đại lục</span></button>
-          <button class="kpah-btn" type="button" aria-label="Mở khung chat" title="Chat" onclick="UI.toggleChat()"><span class="pixel-icon icon-chat" aria-hidden="true"></span><span class="hub-btn-label">Chat</span></button>
+          <button class="kpah-btn" type="button" aria-label="Mở khung chat" title="Chat (Enter)" onclick="UI.toggleChat()"><span class="pixel-icon icon-chat" aria-hidden="true"></span><span class="hub-btn-label">Chat</span></button>
           <button class="kpah-btn" type="button" id="btn-auto" aria-label="Bật hoặc tắt tự động chiến đấu" title="Tự động chiến đấu" onclick="toggleAuto()"><span class="pixel-icon icon-auto" aria-hidden="true"></span><span class="hub-btn-label">Tự Động</span></button>
-          <button class="kpah-btn" type="button" id="btn-hud-settings" aria-label="Mở cài đặt nhanh" aria-haspopup="true" aria-expanded="false" aria-controls="hud-settings" title="Cài đặt nhanh: nhặt đồ, hiệu ứng, âm thanh" onclick="UI.toggleHudSettings()"><span class="hud-settings-icon" aria-hidden="true"></span><span class="hub-btn-label">Cài đặt</span></button>
+          <button class="kpah-btn" type="button" id="btn-hud-settings" aria-label="Mở cài đặt nhanh" aria-haspopup="true" aria-expanded="false" aria-controls="hud-settings" title="Cài đặt nhanh (Esc)" onclick="UI.toggleHudSettings()"><span class="hud-settings-icon" aria-hidden="true"></span><span class="hub-btn-label">Cài đặt</span></button>
         <div id="hud-settings" class="hud-settings" role="group" aria-label="Cài đặt nhanh" hidden>
           <button class="hud-setting-btn auto-loot-toggle active" type="button" id="btn-auto-loot" aria-pressed="true" aria-label="Tự nhặt vật phẩm gần: đang bật" title="Bật hoặc tắt tự nhặt vật phẩm gần" onclick="Net.toggleAutoLoot()"><span class="pixel-icon icon-bag" aria-hidden="true"></span><span id="auto-loot-state">Nhặt: BẬT</span></button>
           <button class="hud-setting-btn auto-loot-toggle auto-heal-toggle active" type="button" id="btn-auto-heal" aria-pressed="true" aria-label="Tự hồi máu khi HP dưới 50%: đang bật" title="Tắt tự dùng thuốc hồi HP" onclick="Inventory.toggleAutoHeal()"><span class="pixel-icon icon-potion-hp" aria-hidden="true"></span><span id="auto-heal-state">Máu: BẬT</span></button>
           <button class="hud-setting-btn persistent-effects-toggle active" type="button" id="btn-buff-effects" aria-pressed="true" aria-label="Hiệu ứng khi tung chiêu quanh nhân vật: đang hiện" title="Ẩn hiệu ứng khi tung chiêu quanh nhân vật" onclick="UI.toggleBuffEffects()"><span class="buff-effects-icon" aria-hidden="true">FX</span><span id="buff-effects-state">FX: HIỆN</span></button>
           <button class="hud-setting-btn sound-toggle active" type="button" id="btn-sound-bar" aria-pressed="true" aria-label="Âm thanh game: đang bật" title="Bật hoặc tắt âm thanh game" onclick="UI.toggleSound()"><span id="sound-bar-icon" aria-hidden="true">🔊</span><span id="sound-bar-state">Âm: BẬT</span></button>
-          <button class="hud-setting-btn" type="button" id="btn-hud-register" hidden aria-label="Đăng ký tài khoản để giữ nhân vật demo" title="Đăng ký tài khoản và gắn nhân vật demo vào đó" onclick="Auth.openUpgradeDemo()"><span aria-hidden="true">📝</span><span>Đăng ký</span></button>
+          <button class="hud-setting-btn" type="button" id="btn-hud-scale" aria-label="Đổi tỉ lệ giao diện HUD" title="Đổi tỉ lệ giao diện: Tự động / Nhỏ / Chuẩn / Lớn" onclick="UI.cycleHudScale()"><span aria-hidden="true">🖥️</span><span id="hud-scale-state">GUI: Tự động</span></button>
+          <div class="hud-setting-zoom" role="group" aria-label="Phóng to thu nhỏ camera">
+            <button type="button" class="hud-zoom-btn" aria-label="Thu nhỏ bản đồ" title="Thu nhỏ camera (lăn chuột xuống)" onclick="Render.adjustCameraZoom(-1)">−</button>
+            <button type="button" class="hud-zoom-reset" id="hud-zoom-state" aria-label="Đặt lại zoom camera 100%" title="Nhấp để đặt lại zoom 100%" onclick="Render.resetCameraZoom()">100%</button>
+            <button type="button" class="hud-zoom-btn" aria-label="Phóng to bản đồ" title="Phóng to camera (lăn chuột lên)" onclick="Render.adjustCameraZoom(1)">+</button>
+          </div>
           <button class="hud-setting-btn" type="button" id="btn-hud-logout" aria-label="Thoát game" title="Đăng xuất và thoát về màn hình đăng nhập" onclick="Auth.logout()"><span aria-hidden="true">🚪</span><span>Thoát</span></button>
         </div>
         </div>
       </div>
       </div><!-- /#kpah-hud-left -->
 
-      <!-- 5. KPAH HUD: BOTTOM RIGHT (Skills) -->
+      <!-- 5. KPAH HUD: BOTTOM RIGHT (Quick actions + Skills) -->
       <div id="kpah-hud-bottomright">
+        <div class="combat-quick-strip" role="group" aria-label="Thao tác chiến đấu nhanh">
+          <button id="btn-quick-interact" class="combat-quick-btn combat-quick-interact" type="button" hidden aria-label="Tương tác nhanh" title="Tương tác NPC hoặc nhặt vật phẩm gần (F)" onclick="UI.triggerQuickInteract()"><span class="cq-key">F</span><span id="quick-interact-label">Tương tác</span></button>
+          <button id="btn-quick-target" class="combat-quick-btn" type="button" aria-label="Đổi mục tiêu gần nhất" title="Đổi mục tiêu gần nhất (Tab)" onclick="Input.cycleTarget()"><span class="cq-key">Tab</span><span>Mục tiêu</span></button>
+          <button id="btn-quick-heal" class="combat-quick-btn" type="button" aria-label="Dùng thuốc hồi máu nhanh" title="Dùng thuốc hồi HP nhanh (H)" onclick="Inventory.useQuickHeal()"><span class="cq-key">H</span><span class="pixel-icon icon-potion-hp" aria-hidden="true"></span><span id="quick-heal-count">0</span></button>
+        </div>
         <div class="kpah-skill-ring">
           <button class="sk-main" type="button" aria-label="Đánh thường, phím Space" onpointerdown="UI.pressAttack(true, event)" onpointerup="UI.pressAttack(false)" onpointercancel="UI.pressAttack(false)" onpointerleave="UI.pressAttack(false)" onclick="UI.tapAttack(event)"><span class="skbar-key">Space</span><span class="pixel-icon icon-sword" aria-hidden="true"></span><strong>Đánh</strong></button>
           <button class="sk-sub" type="button" id="skbar-slot-0" aria-label="Kỹ năng ô 1" onclick="SkillSystem.useSkill(0)">1<br/><span id="skbar-name-0" class="skbar-name">—</span></button>
@@ -382,6 +413,12 @@
           <button class="sk-sub" type="button" id="skbar-slot-2" aria-label="Kỹ năng ô 3" onclick="SkillSystem.useSkill(2)">3<br/><span id="skbar-name-2" class="skbar-name">—</span></button>
           <button class="sk-sub" type="button" id="skbar-slot-3" aria-label="Kỹ năng ô 4" onclick="SkillSystem.useSkill(3)">4<br/><span id="skbar-name-3" class="skbar-name">—</span></button>
           <button class="sk-sub" type="button" id="skbar-slot-4" aria-label="Kỹ năng ô 5" onclick="SkillSystem.useSkill(4)">5<br/><span id="skbar-name-4" class="skbar-name">—</span></button>
+        </div>
+      </div>
+
+      <div id="touch-joystick" class="touch-joystick" aria-label="Cần điều khiển di chuyển">
+        <div class="touch-joystick-base">
+          <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
         </div>
       </div>
 
@@ -652,6 +689,7 @@
           <button type="button" role="tab" data-hub-tab="checkin" aria-selected="true" onclick="GameHub.switchTab('checkin')">🎁 Điểm Danh 7 Ngày</button>
           <button type="button" role="tab" data-hub-tab="premium" aria-selected="false" onclick="GameHub.switchTab('premium')">🥈 Kỳ Trân Các</button>
           <button type="button" role="tab" data-hub-tab="ledger" aria-selected="false" onclick="GameHub.switchTab('ledger')">📜 Sổ Cái Ví</button>
+          <button type="button" role="tab" data-hub-tab="leaderboard" aria-selected="false" onclick="GameHub.switchTab('leaderboard')">🏆 Bảng Xếp Hạng</button>
         </div>
         <div class="hub-modal-body">
           <section data-hub-pane="checkin" class="hub-pane">
@@ -688,6 +726,19 @@
             <div class="hub-footer-actions">
               <button id="ledger-load-more" type="button" class="sbtn" hidden onclick="GameHub.loadLedger(false)">Tải thêm</button>
             </div>
+          </section>
+
+          <section data-hub-pane="leaderboard" class="hub-pane" hidden>
+            <div class="hub-toolbar">
+              <div class="hub-filter-group">
+                <button type="button" class="sbtn active" data-lb-by="realm" aria-pressed="true" onclick="GameHub.loadLeaderboard('realm')">👑 Đế Vị · Cảnh Giới</button>
+                <button type="button" class="sbtn" data-lb-by="power" aria-pressed="false" onclick="GameHub.loadLeaderboard('power')">⚔ Chiến Lực</button>
+              </div>
+              <small id="leaderboard-my-rank">Đế Vị Top 1–10 (Đại Đế): 👑 Đại Đế · Đại Đế ngoài Top 10: Ngụy Đế</small>
+              <button type="button" id="leaderboard-edit-title-btn" class="sbtn" hidden onclick="UI.openImperialTitleModal()">👑 Đổi Phong Hào</button>
+              <button type="button" class="sbtn" onclick="GameHub.loadLeaderboard()">↻</button>
+            </div>
+            <div id="leaderboard-list" class="hub-scroll-list"></div>
           </section>
         </div>
       </section>

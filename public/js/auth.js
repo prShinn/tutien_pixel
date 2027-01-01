@@ -60,7 +60,7 @@ const Auth = {
         return;
       }
 
-      Net.setSession(data);
+      Net.setSession(data, { persist: false });
       Auth._demoMode = false;
       S.session.user = data.user;
 
@@ -83,7 +83,7 @@ const Auth = {
     try {
       const data = await Net.post(API.PATHS.auth.demo, {});
       if (data?.error || !(data?.accessToken || data?.token)) throw new Error(data?.error || "Máy chủ không trả phiên demo hợp lệ.");
-      Net.setSession(data);
+      Net.setSession(data, { persist: false });
       Auth._demoMode = true;
       S.session.user = data.user;
       await Auth._afterLogin();
@@ -243,6 +243,7 @@ const Auth = {
     }
     if (!initialMap) console.warn("[Auth] Không tải được map hợp lệ; chờ world_init từ Socket.IO.", worldDto?.error || "Map response thiếu dữ liệu ô.");
     enterGame(initialMap, S.player.x, S.player.y);
+    if (playerData?.preferences && typeof Net !== "undefined") Net.applyPreferencesFromServer?.(playerData.preferences);
     // Nhân vật cũ chưa có nghề: mời chọn nghề 1 lần khi máy chủ đã hỗ trợ.
     if (API.professionsReady && !S.player.profession && typeof ProfessionPicker !== "undefined") ProfessionPicker.open();
   },
@@ -254,86 +255,12 @@ const Auth = {
 
   refreshDemoControls() {
     const button = document.getElementById("btn-hud-register");
-    if (button) button.hidden = !Auth.isDemoAccount();
+    if (button) button.hidden = true;
   },
 
-  // Đăng ký ngay trong game: BE đổi tên + mật khẩu của chính tài khoản demo nên nhân vật đang chơi được giữ nguyên.
+  // Chế độ chơi thử không hỗ trợ gắn/giữ nhân vật sang tài khoản thật.
   openUpgradeDemo() {
-    if (!Auth.isDemoAccount() || document.querySelector("dialog.game-dialog[open]")) return;
-    UI.toggleHudSettings?.(false);
-    const make = (tag, className, text) => {
-      const node = document.createElement(tag);
-      if (className) node.className = className;
-      if (text !== undefined) node.textContent = text;
-      return node;
-    };
-    const dialog = make("dialog", "game-dialog");
-    const body = make("div", "game-dialog-body");
-    body.appendChild(make("p", "", "Gắn nhân vật đang chơi demo vào tài khoản của bạn để giữ lại tiến trình."));
-    const field = (label, type, placeholder, maxLength, autocomplete) => {
-      const wrap = make("div", "field-group");
-      wrap.appendChild(make("div", "field-label", label));
-      const input = make("input", "inp");
-      Object.assign(input, { type, placeholder, maxLength, autocomplete });
-      wrap.appendChild(input);
-      body.appendChild(wrap);
-      return input;
-    };
-    const user = field("TÊN ĐĂNG NHẬP", "text", "3-20 ký tự...", 20, "username");
-    const pass = field("MẬT KHẨU", "password", "Tối thiểu 8 ký tự...", 72, "new-password");
-    const confirm = field("XÁC NHẬN MẬT KHẨU", "password", "Nhập lại mật khẩu...", 72, "new-password");
-    const err = make("div", "demo-register-err");
-    err.setAttribute("role", "alert");
-    body.appendChild(err);
-    const actions = make("div", "game-dialog-actions");
-    const cancel = make("button", "sbtn", "Để sau");
-    const accept = make("button", "sbtn game-dialog-accept", "Đăng ký");
-    cancel.type = accept.type = "button";
-    actions.append(cancel, accept);
-    dialog.append(make("h3", "game-dialog-title", "Đăng ký tài khoản"), body, actions);
-
-    let pending = false;
-    const submit = async () => {
-      if (pending) return;
-      const username = user.value.trim().normalize("NFKC").toLowerCase();
-      err.textContent = "";
-      if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(username)) return void (err.textContent = "Tên đăng nhập dài 3-20 ký tự (chữ, số, _ hoặc -).");
-      if (username.startsWith("demo_")) return void (err.textContent = "Tên đăng nhập không được bắt đầu bằng demo_.");
-      if (new TextEncoder().encode(pass.value).length < 8) return void (err.textContent = "Mật khẩu tối thiểu 8 ký tự.");
-      if (pass.value !== confirm.value) return void (err.textContent = "Mật khẩu xác nhận không khớp.");
-      pending = true;
-      accept.disabled = true;
-      accept.textContent = "Đang xử lý...";
-      try {
-        const data = await Net.post(API.PATHS.auth.upgradeDemo, { username, password: pass.value });
-        if (data?.error || !(data?.accessToken || data?.token)) throw new Error(data?.error || data?.message || "Không thể đăng ký tài khoản.");
-        Net.setSession(data, { preservePendingMutations: true });
-        S.session.user = data.user;
-        Auth._demoMode = false;
-        Auth.refreshDemoControls();
-        dialog.close();
-        UI.notify(`Đã đăng ký tài khoản "${username}". Lần sau hãy đăng nhập bằng tài khoản này.`, "success");
-      } catch (error) {
-        err.textContent = error?.message || "Không thể đăng ký tài khoản.";
-      } finally {
-        pending = false;
-        accept.disabled = false;
-        accept.textContent = "Đăng ký";
-      }
-    };
-    cancel.addEventListener("click", () => dialog.close());
-    accept.addEventListener("click", submit);
-    dialog.addEventListener("keydown", (event) => {
-      event.stopPropagation(); // không lọt phím tắt vào game
-      if (event.key === "Enter" && event.target?.tagName === "INPUT") submit();
-    });
-    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
-    dialog.addEventListener("close", () => dialog.remove(), { once: true });
-    UI.hideTip?.();
-    if (typeof Input !== "undefined") Input.stopMovement?.();
-    document.body.appendChild(dialog);
-    dialog.showModal();
-    user.focus();
+    UI.notify?.("Chế độ chơi thử không lưu nhân vật sang tài khoản thật. Hãy đăng ký tài khoản mới để lưu tiến trình.", "info");
   },
 
   playOffline() {
@@ -353,6 +280,7 @@ const Auth = {
       S.player = null;
       S.inventory = [];
       if (typeof ForgeUI !== "undefined") ForgeUI.reset?.();
+      if (typeof PartyUI !== "undefined") PartyUI.reset?.();
       if (socket) {
         socket.disconnect();
         socket = null;
@@ -377,6 +305,10 @@ const Auth = {
     try {
       const data = await Net.get(API.PATHS.auth.me);
       if (data?.error || !data?.user?.id) return false;
+      if (/^demo_/.test(String(data.user.username || ""))) {
+        Net.clearSession();
+        return false;
+      }
       S.session.user = { id: data.user.id, username: data.user.username };
       document.getElementById("auth-status").textContent =
         `Chào lại, ${data.user.username}!`;

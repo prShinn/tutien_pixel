@@ -93,7 +93,7 @@ const Monster = {
     // ── LOCAL AI (Luôn chạy để tránh đơ quái) ──
     const speedMult = SkillSystem.getSpeedMult(m);
     const tmpl = m;
-    const speed = (tmpl.speed || 1) * 0.5 * (dt / 16) * speedMult; // Giảm 1 nửa tốc độ
+    const speed = (tmpl.speed || 1) * 1.0 * (dt / 16) * speedMult;
     const aggroRange = Number(tmpl.aggroRange || CFG.MON_AGGRO);
     const leashDistance = Number(tmpl.leashDistance || CFG.MON_LEASH);
     const dp = dist(m.px, m.py, p.px, p.py);

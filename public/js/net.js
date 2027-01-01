@@ -45,6 +45,10 @@ const Net = {
   _autoLootEnabled: AutoLoot.isEnabled(),
   COMMAND_TIMEOUT_MS: 8000,
 
+  socketId() {
+    return socket?.id || null;
+  },
+
   command(type, payload = {}, onAck) {
     if (!socket?.connected) return Promise.resolve({ ok: false, error: { code: "OFFLINE", message: "Chưa kết nối máy chủ" } });
     const requestId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
@@ -163,17 +167,19 @@ const Net = {
     return `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 12)}`;
   },
 
-  setSession(session, { preservePendingMutations = false } = {}) {
+  setSession(session, { preservePendingMutations = false, persist = true } = {}) {
     if (!preservePendingMutations) this.clearPendingMutations();
+    this._persistSession = persist !== false;
     authToken = session?.accessToken || session?.token || null;
     authRefreshToken = session?.refreshToken || null;
-    if (authToken) sessionStorage.setItem("tu_tien_token", authToken);
+    if (this._persistSession && authToken) sessionStorage.setItem("tu_tien_token", authToken);
     else sessionStorage.removeItem("tu_tien_token");
-    if (authRefreshToken) sessionStorage.setItem("tu_tien_refresh_token", authRefreshToken);
+    if (this._persistSession && authRefreshToken) sessionStorage.setItem("tu_tien_refresh_token", authRefreshToken);
     else sessionStorage.removeItem("tu_tien_refresh_token");
   },
 
   clearSession() {
+    this._persistSession = true;
     authToken = null;
     authRefreshToken = null;
     sessionStorage.removeItem("tu_tien_token");
@@ -231,7 +237,7 @@ const Net = {
         if (response.status === 401 || response.status === 403) this.clearSession();
         return false;
       }
-      this.setSession(data, { preservePendingMutations: true });
+      this.setSession(data, { preservePendingMutations: true, persist: this._persistSession !== false });
       return true;
     })();
     try {
@@ -496,6 +502,7 @@ const Net = {
         Net._isOnline = false;
         Net._setBadge(false);
         Net._clearOthers();
+        if (typeof PartyUI !== "undefined") PartyUI.reset?.();
         UI.log("⚠ Mất kết nối server, đang thử kết nối lại...", "system");
       });
 
@@ -520,7 +527,9 @@ const Net = {
 
       // ── World Init (Server Authoritative) ──
       socket.on("world_init", async (data) => {
+        const prevMapCode = S.mapCode ? String(S.mapCode).toLowerCase() : "";
         Net._resetMovement();
+        S.telegraphs = [];
         S.pkMode = data.player?.pkMode || "TU_LUYEN";
         S.pkLockedUntil = Number(data.player?.pkLockedUntil || 0);
         Combat.updatePkButton?.();
@@ -550,6 +559,10 @@ const Net = {
               stats: authoritative.stats,
               ...(authoritative.derivedStats && typeof authoritative.derivedStats === "object" ? { derivedStats: authoritative.derivedStats } : {}),
               combatPower: authoritative.combatPower,
+              imperialTitle: authoritative.imperialTitle ?? null,
+              powerRank: authoritative.powerRank ?? S.player.powerRank ?? null,
+              throneSeat: authoritative.throneSeat ?? S.player.throneSeat ?? null,
+              customTitlePrefix: authoritative.customTitlePrefix ?? S.player.customTitlePrefix ?? null,
               learnedSkills: authoritative.learnedSkills, equippedSkills: authoritative.equippedSkills,
               autoSkill: authoritative.autoSkill,
               equipment: authoritative.equipment || S.player.equipment,
@@ -557,6 +570,7 @@ const Net = {
             if (typeof SkillSystem !== "undefined" && typeof SkillSystem.syncPlayerSkills === "function") {
               SkillSystem.syncPlayerSkills(S.player, authoritative);
             }
+            if (authoritative.preferences) Net.applyPreferencesFromServer?.(authoritative.preferences);
             S.player.px = S.player.x * CFG.TS + CFG.TS / 2;
             S.player.py = S.player.y * CFG.TS + CFG.TS / 2;
             S.player.lastEmitX = S.player.x;
@@ -584,6 +598,13 @@ const Net = {
               && (!targetMapVersion || Number(S.mapVersion || 0) >= targetMapVersion));
           }
           if (!hasCurrentMap) throw new Error("BE không trả về dữ liệu map hợp lệ cho bản đồ hiện tại.");
+          const nextMapCode = String(S.mapCode || targetMapCode || "").toLowerCase();
+          if (nextMapCode && prevMapCode !== nextMapCode) {
+            if (prevMapCode && typeof Sound !== "undefined") Sound.play("portal");
+            const isSafeMap = Boolean(map?.rules?.noMonsters || map?.rules?.safeZone || String(map?.type || "").toUpperCase() === "CITY");
+            const displayMapName = S.mapName || map?.tenMap || data.map?.tenMap || nextMapCode;
+            UI.showMapBanner?.(displayMapName, isSafeMap);
+          }
           // Spawn/hồi sinh nằm trong bán kính cổng: khóa cổng tới khi người chơi bước ra (checkPortals mở lại ở >22).
           if (S.player) World.lockPortalsIfSpawnedInside?.(S.player);
           worldReady = true;
@@ -609,6 +630,7 @@ const Net = {
           S.groundItems = Array.isArray(data.groundItems) ? data.groundItems : [];
 
           UI.update();
+          if (typeof PartyUI !== "undefined") PartyUI.render?.();
           Net._nextMoveAt = performance.now() + Net.MOVEMENT_INTERVAL_MS;
           Net._movementReady = true;
         } catch (e) {
@@ -666,56 +688,34 @@ const Net = {
         try {
           if (p && p.id !== socket.id) {
             Net._upsertOther(p);
-            UI.update();
-            UI.log(`👤 ${p.username || "Người chơi ẩn danh"} gia nhập bản đồ`, "system");
+            if (S.players.size < 25) {
+              UI.log(`👤 ${p.username || "Người chơi ẩn danh"} gia nhập bản đồ`, "system");
+            }
           }
         } catch (e) { console.error("player_join error:", e); }
       });
 
       socket.on("player_leave", (data) => {
         const pid = data.id || data.socketId || data.userId;
-          S.players.delete(pid);
+        S.players.delete(pid);
+        if (S.target && (S.target.id === pid || S.target.socketId === pid)) {
+          S.target = null;
+          S.pursuit = null;
+          if (S.player) S.player.combatMove = false;
+          UI.updateTargetHud?.(null);
+        }
       });
 
       socket.on("player_move", (data) => {
-        try {
-          const pid = data.id || data.socketId || data.userId;
-          if (!pid) return;
+        Net._applyRemoteMove(data);
+      });
 
-          if (!S.players.has(pid)) {
-            // Nếu người chơi này chưa có trong danh sách, thêm vào luôn
-            Net._upsertOther(data);
-          }
-
-          const op = S.players.get(pid);
-          if (Number.isFinite(Number(data.hp))) op.hp = Number(data.hp); // hồi sinh/hồi máu của người khác
-          if (Number.isFinite(Number(data.maxHp))) op.maxHp = Number(data.maxHp);
-          if (data.pkMode) op.pkMode = data.pkMode;
-          if (typeof data.glowTier === "number") op.glowTier = data.glowTier;
-          if (typeof data.enhanceMaxLevel === "number") op.enhanceMaxLevel = data.enhanceMaxLevel;
-          const prevX = op.tx ?? op.x ?? data.x;
-          const prevY = op.ty ?? op.y ?? data.y;
-          const moveDx = Number(data.x) - Number(prevX);
-          const moveDy = Number(data.y) - Number(prevY);
-          if (moveDx || moveDy) {
-            op.direction = Math.abs(moveDx) >= Math.abs(moveDy)
-              ? (moveDx < 0 ? "left" : "right")
-              : (moveDy < 0 ? "up" : "down");
-          }
-          if (!op.isMoving) op.walkDistance = 0;
-          op.isMoving = true;
-          clearTimeout(op._moveTimer);
-          op._moveTimer = setTimeout(() => { op.isMoving = false; }, 180);
-          // Lưu vị trí đích để nội suy (interpolation)
-          const tileX = Number(data.x), tileY = Number(data.y);
-          if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) return;
-          op.tx = tileX;
-          op.ty = tileY;
-          op.tpx = tileX * CFG.TS + CFG.TS / 2;
-          op.tpy = tileY * CFG.TS + CFG.TS / 2;
-          if (typeof EntitySnapshots !== "undefined") EntitySnapshots.push(op, op.tpx, op.tpy);
-          op.px = op.tpx; op.py = op.tpy; // vị trí logic = mới nhất từ server (hình vẽ vẫn nội suy riêng)
-        } catch (e) { console.error("player_move error:", e); }
+      socket.on("players_move", ({ players } = {}) => {
+        if (!Array.isArray(players)) return;
+        const now = Date.now();
+        for (let i = 0; i < players.length; i += 1) {
+          Net._applyRemoteMove(players[i], now);
+        }
       });
 
       socket.on("movement_corrected", ({ x, y, reason }) => {
@@ -869,6 +869,66 @@ const Net = {
         if (other) other.pkMode = pkMode;
       });
 
+      socket.on("monster_telegraph", (data) => {
+        if (!data?.id) return;
+        if (!Array.isArray(S.telegraphs)) S.telegraphs = [];
+        const xPx = Number(data.x) * CFG.TS + CFG.TS / 2;
+        const yPx = Number(data.y) * CFG.TS + CFG.TS / 2;
+        const radiusPx = Math.max(10, Number(data.radius || 16) * CFG.TS);
+        const duration = Math.max(250, Number(data.resolvesAt || 0) - Number(data.startsAt || 0) || 1000);
+        const entry = {
+          id: data.id,
+          monsterId: data.monsterId,
+          monsterName: data.monsterName || "",
+          monsterType: String(data.monsterType || "ELITE").toUpperCase(),
+          x: xPx,
+          y: yPx,
+          radiusPx,
+          element: String(data.element || "COMMON").toUpperCase(),
+          label: String(data.label || "Đòn mạnh"),
+          startsAt: Date.now(),
+          duration,
+        };
+        const idx = S.telegraphs.findIndex((item) => item.id === entry.id || item.monsterId === entry.monsterId);
+        if (idx >= 0) S.telegraphs[idx] = entry;
+        else S.telegraphs.push(entry);
+        if (S.telegraphs.length > 16) S.telegraphs.splice(0, S.telegraphs.length - 16);
+        if (S.player && !S.player.dead && typeof Sound !== "undefined" && Math.hypot(S.player.px - xPx, S.player.py - yPx) <= radiusPx + 80) {
+          Sound.play("telegraph");
+        }
+      });
+
+      socket.on("monster_telegraph_cancel", ({ id, monsterId, reason } = {}) => {
+        if (Array.isArray(S.telegraphs)) {
+          S.telegraphs = S.telegraphs.filter((item) => item.id !== id && (!monsterId || item.monsterId !== monsterId));
+        }
+        if (reason === "interrupted" && monsterId) {
+          const m = S.monsters.find((mon) => mon.id === monsterId);
+          if (m) Render.floatDmg(m.px, m.py, -34, "NGẮT CHIÊU!", "#72e8ff");
+          if (typeof Sound !== "undefined") Sound.play("item");
+        }
+      });
+
+      socket.on("monster_telegraph_resolve", (data = {}) => {
+        if (Array.isArray(S.telegraphs)) {
+          S.telegraphs = S.telegraphs.filter((item) => item.id !== data.id);
+        }
+        const xPx = Number(data.x) * CFG.TS + CFG.TS / 2;
+        const yPx = Number(data.y) * CFG.TS + CFG.TS / 2;
+        const radiusPx = Math.max(10, Number(data.radius || 16) * CFG.TS);
+        if (typeof SkillVFX !== "undefined" && typeof SkillVFX.telegraphImpact === "function") {
+          SkillVFX.telegraphImpact(xPx, yPx, radiusPx, data.element);
+        }
+        const hitIds = Array.isArray(data.hitIds) ? data.hitIds : [];
+        if (S.player && !S.player.dead && !hitIds.includes(socket.id)) {
+          const d = Math.hypot(S.player.px - xPx, S.player.py - yPx);
+          if (d > radiusPx * 0.85 && d <= radiusPx + 28) {
+            Render.floatDmg(S.player.px, S.player.py, -44, "NÉ ĐÒN!", "#7ef29a");
+            if (typeof Sound !== "undefined") Sound.play("item");
+          }
+        }
+      });
+
       socket.on("player_combat_result", ({ targetId, attackerId, attackerType, damage, absorbed, miss, hp, maxHp }) => {
         if (attackerType === "player" && targetId !== socket.id) {
           const victim = S.players.get(targetId);
@@ -924,6 +984,9 @@ const Net = {
       });
 
       socket.on("monster_death", ({ id }) => {
+        if (Array.isArray(S.telegraphs) && id) {
+          S.telegraphs = S.telegraphs.filter((item) => item.monsterId !== id);
+        }
         const m = S.monsters.find((mon) => mon.id === id);
         if (m) {
           Monster.playDeath(m);
@@ -981,6 +1044,9 @@ const Net = {
           if (loot?.xu || item?.kind === "xu") Sound.play("coin");
           else Sound.play("item");
         }
+        if (loot?.xu && S.player) {
+          Render.floatDmg?.(S.player.px, S.player.py, -34, `+${loot.xu} Xu`, "#ffd866");
+        }
         UI.pushLoot(loot, "Nhặt");
         UI.buildInv(); UI.update();
       });
@@ -1003,16 +1069,18 @@ const Net = {
               ...(payload.aoeRadius != null ? { aoeRadius: Number(payload.aoeRadius) } : {}),
             }
           : knownSkill;
-        if (attackerId === socket.id && typeof Sound !== "undefined") {
-          if (skillCode) Sound.play("skill", { element: S.player?.linhCan });
-          else if (payload.critical) Sound.play("crit");
-          else if (payload.miss) Sound.play("miss");
-          else Sound.play("hit");
-        }
-        if (attackerId === socket.id && loot) UI.pushLoot(loot);
         const hits = Array.isArray(payload.hits) && payload.hits.length
           ? payload.hits
           : [payload];
+        if (attackerId === socket.id && typeof Sound !== "undefined") {
+          const anyCrit = Boolean(payload.critical) || hits.some((h) => h.critical && !h.miss);
+          const allMiss = hits.length > 0 ? hits.every((h) => h.miss) : Boolean(payload.miss);
+          if (skillCode) Sound.play("skill", { element: S.player?.linhCan });
+          else if (anyCrit) Sound.play("crit");
+          else if (allMiss) Sound.play("miss");
+          else Sound.play("hit");
+        }
+        if (attackerId === socket.id && loot) UI.pushLoot(loot);
         const visualHits = [];
         for (const hit of hits) {
           const m = S.monsters.find(mon => mon.id === hit.targetId);
@@ -1039,12 +1107,28 @@ const Net = {
           if (!skill && !skillCode && vfx) vfx.basicAttack(actor || { px: m.px - 20, py: m.py }, m, { miss: missed, critical: Boolean(hit.critical), attackStyle });
           Render.floatDmg(m.px, m.py, -30, missed ? "MISS" : ((hit.critical ? "CRIT! " : "") + "-" + hit.damage), missed ? "#88ff88" : (hit.critical ? "#fff06a" : "#ff5555"), Boolean(hit.critical));
         }
+        if (attackerId === socket.id && visualHits.some((vh) => vh.critical && !vh.miss) && !Render._prefersReducedMotion) {
+          const nowShake = Date.now();
+          if (!S.cameraShake || S.cameraShake.until <= nowShake || Number(S.cameraShake.power || 0) <= 1.2) {
+            S.cameraShake = { until: nowShake + 65, power: 1.1 };
+          }
+        }
         if (skill && vfx && visualHits.length) {
           const source = actor || { px: visualHits[0].px, py: visualHits[0].py };
           vfx.impact(skill, source, visualHits);
         }
         if (skillCode) {
           if (actor) {
+            const target = visualHits[0];
+            if (target) {
+              const dx = target.px - actor.px;
+              const dy = target.py - actor.py;
+              if (Math.hypot(dx, dy) > 0.5) {
+                actor.direction = Math.abs(dx) >= Math.abs(dy)
+                  ? (dx < 0 ? "left" : "right")
+                  : (dy < 0 ? "up" : "down");
+              }
+            }
             SkillSystem.animateCast(actor, skill);
             if (attackerId === socket.id && skillName) Render.floatSkill(actor.px, actor.py, skillName);
           }
@@ -1101,6 +1185,35 @@ const Net = {
         if (typeof QuestUI !== "undefined") QuestUI.applySnapshot(snapshot);
       });
 
+      socket.on("player_preferences_update", (payload) => {
+        if (payload?.preferences) Net.applyPreferencesFromServer(payload.preferences);
+      });
+
+      socket.on("player_imperial_title", ({ id, userId, imperialTitle, powerRank, throneSeat } = {}) => {
+        const myUserId = S.player?.userId || S.session?.user?.id;
+        if (id === socket.id || (userId && myUserId && String(userId) === String(myUserId))) {
+          if (S.player) {
+            if (imperialTitle !== undefined) S.player.imperialTitle = imperialTitle || null;
+            if (powerRank !== undefined) S.player.powerRank = powerRank;
+            if (throneSeat !== undefined) S.player.throneSeat = throneSeat;
+            UI.update?.();
+          }
+          return;
+        }
+        const op = S.players?.get?.(id);
+        if (op) {
+          if (imperialTitle !== undefined) op.imperialTitle = imperialTitle || null;
+          if (powerRank !== undefined) op.powerRank = powerRank;
+          if (throneSeat !== undefined) op.throneSeat = throneSeat;
+          if (S.target === op) UI.updateTargetHud?.(op);
+        }
+      });
+
+      socket.on("imperial_throne_claimed", (data = {}) => {
+        UI.notify?.(`👑 Đã đoạt Đế Vị Top #${data.seat || "?"}! Hãy nhập phong hào Đại Đế của bạn.`, "success");
+        UI.openImperialTitleModal?.({ seat: data.seat, loserName: data.loserName });
+      });
+
       socket.on("skill_result", ({ skillCode, skillName, effect, effectVal, effectDurationMs, hp, maxHp, mp, maxMp, heal, mpRestore, buffs, cooldownMs, gcdMs }) => {
         S.combatPending = false;
         S.combatGcd = Math.floor((gcdMs || 350) / 16);
@@ -1138,7 +1251,7 @@ const Net = {
         UI.update();
       });
 
-      socket.on("player_state_update", ({ hp, maxHp, mp, maxMp, buffs, stats, derivedStats, learnedSkills, equippedSkills, autoSkill, skills, glowTier, enhanceMaxLevel, unspentStatPoints, xu, linhThach, inventoryCapacity, tuVi, tuViHienTai, tuViLenCap, tuViLinhCan, combatPower, realmCode, realmStage, tangTuVi, realm, canhGioi, tenCanhGioi }) => {
+      socket.on("player_state_update", ({ hp, maxHp, mp, maxMp, buffs, stats, derivedStats, learnedSkills, equippedSkills, autoSkill, skills, glowTier, enhanceMaxLevel, unspentStatPoints, xu, linhThach, inventoryCapacity, tuVi, tuViHienTai, tuViLenCap, tuViLinhCan, combatPower, imperialTitle, powerRank, throneSeat, customTitlePrefix, realmCode, realmStage, tangTuVi, realm, canhGioi, tenCanhGioi }) => {
         if (!S.player) return;
         const prevCapacity = S.player.inventoryCapacity;
         if (typeof hp === "number") S.player.hp = hp;
@@ -1160,6 +1273,10 @@ const Net = {
         if (typeof tuViLenCap === "number") S.player.tuViLenCap = tuViLenCap;
         if (typeof tuViLinhCan === "number") S.player.tuViLinhCan = tuViLinhCan;
         if (typeof combatPower === "number") S.player.combatPower = combatPower;
+        if (imperialTitle !== undefined) S.player.imperialTitle = imperialTitle || null;
+        if (powerRank !== undefined) S.player.powerRank = powerRank;
+        if (throneSeat !== undefined) S.player.throneSeat = throneSeat;
+        if (customTitlePrefix !== undefined) S.player.customTitlePrefix = customTitlePrefix;
         if (typeof realmCode === "string") S.player.realmCode = realmCode;
         if (typeof realmStage === "number") S.player.realmStage = realmStage;
         if (typeof tangTuVi === "number") S.player.tangTuVi = tangTuVi;
@@ -1195,9 +1312,44 @@ const Net = {
         if (error) UI.log(`⚠ ${error}`, "system");
       });
 
-      socket.on("chat_message", ({ username, message, id }) => {
+      socket.on("chat_message", ({ username, toName, message, id, channel }) => {
         const isMe = id === socket.id;
+        if (channel === "party") {
+          UI.log(`[Tổ đội][${isMe ? "Tôi" : username}]: ${message}`, "party");
+          return;
+        }
+        if (channel === "whisper") {
+          if (typeof UI !== "undefined") UI._lastWhisperTarget = isMe ? (toName || "") : (username || "");
+          UI.log(isMe ? `[Tới ${toName || "?"}]: ${message}` : `[Từ ${username}]: ${message}`, "whisper");
+          return;
+        }
+        if (channel === "guild") {
+          UI.log(`[Bang][${isMe ? "Tôi" : username}]: ${message}`, "guild");
+          return;
+        }
         UI.log(`[${isMe ? "Tôi" : username}]: ${message}`, "chat");
+      });
+
+      socket.on("party_state", (data) => {
+        if (typeof PartyUI !== "undefined") PartyUI.setParty?.(data?.party || null);
+      });
+
+      socket.on("party_invite", (data) => {
+        if (typeof PartyUI !== "undefined") PartyUI.setInvite?.(data || null);
+        if (data?.inviterName) {
+          if (typeof Sound !== "undefined") Sound.play("click");
+          UI.notify(`${data.inviterName} mời bạn vào tổ đội.`, "info");
+        }
+      });
+
+      socket.on("party_member_vitals", (data) => {
+        if (typeof PartyUI !== "undefined" && data) PartyUI.updateMemberVitals?.(data);
+      });
+
+      socket.on("party_notice", (data) => {
+        if (!data?.message) return;
+        UI.log(`👥 ${data.message}`, "party");
+        UI.notify(data.message, "info");
       });
 
       socket.on("server_msg", ({ text }) => {
@@ -1289,7 +1441,58 @@ const Net = {
     this._autoLootEnabled = AutoLoot.setEnabled(!AutoLoot.isEnabled());
     this._autoLootElapsed = 0;
     UI.updateAutoLootToggle(this._autoLootEnabled);
+    this.syncPreferences?.({ autoLoot: this._autoLootEnabled });
     UI.notify(this._autoLootEnabled ? "Tự nhặt vật phẩm gần đã bật." : "Tự nhặt vật phẩm gần đã tắt.", this._autoLootEnabled ? "success" : "info");
+  },
+
+  applyPreferencesFromServer(prefs) {
+    if (!prefs || typeof prefs !== "object") return;
+    if (typeof prefs.autoLoot === "boolean") {
+      this._autoLootEnabled = AutoLoot.setEnabled(prefs.autoLoot);
+      UI.updateAutoLootToggle?.(this._autoLootEnabled);
+    }
+    if (typeof prefs.autoHeal === "boolean" && typeof Inventory !== "undefined") {
+      Inventory.setAutoHealEnabled?.(prefs.autoHeal, { sync: false });
+    }
+    if (typeof prefs.buffEffects === "boolean" && typeof VisualEffects !== "undefined") {
+      VisualEffects.setPersistentEffectsEnabled(prefs.buffEffects);
+      UI.updateBuffEffectsToggle?.(prefs.buffEffects);
+    }
+    if (typeof Sound !== "undefined") {
+      const patch = {};
+      if (typeof prefs.sfxMuted === "boolean") patch.sfxMuted = prefs.sfxMuted;
+      if (typeof prefs.bgmMuted === "boolean") patch.bgmMuted = prefs.bgmMuted;
+      if (Object.keys(patch).length) {
+        Sound.setMuted?.(patch, { sync: false });
+        UI.updateSoundToggle?.(!Sound.isSfxMuted() || !Sound.isBgmMuted());
+      }
+    }
+    if (prefs.cameraZoom !== undefined && typeof Render !== "undefined") {
+      Render.setCameraZoom?.(prefs.cameraZoom, { sync: false });
+    }
+    if (typeof prefs.hudScale === "string" && typeof UI !== "undefined") {
+      UI.applyHudScale?.(prefs.hudScale);
+    }
+    if (typeof prefs.hudCompact === "boolean" && typeof UI !== "undefined") {
+      UI.setHudLayout?.(prefs.hudCompact, false);
+    }
+  },
+
+  syncPreferences(patch) {
+    if (!patch || typeof patch !== "object") return;
+    this._pendingPrefPatch = Object.assign(this._pendingPrefPatch || {}, patch);
+    clearTimeout(this._prefSyncTimer);
+    this._prefSyncTimer = setTimeout(() => {
+      const payload = this._pendingPrefPatch;
+      this._pendingPrefPatch = null;
+      this._prefSyncTimer = null;
+      if (!payload || !Object.keys(payload).length) return;
+      if (socket?.connected && typeof this.command === "function") {
+        void this.command("player.preferences", payload);
+      } else if (authToken && API?.PATHS?.player?.preferences && typeof this.put === "function") {
+        void this.put(API.PATHS.player.preferences, payload).catch(() => null);
+      }
+    }, 280);
   },
 
   pickupLoot(itemId, { automatic = false, claimed = false } = {}) {
@@ -1460,12 +1663,35 @@ const Net = {
       inp.blur();
       return;
     }
-    if (socket?.connected) {
-      Net.command("chat.send", { message: msg });
-    } else {
+    if (!socket?.connected) {
       UI.notify("Chưa kết nối BE, tin nhắn chưa gửi.", "warning");
       return;
     }
+    const activeTab = typeof UI !== "undefined" ? (UI.activeChatTab || "world") : "world";
+    const hasPrefix = /^\/(p|td|w|r|g|bp)\s+/i.test(msg);
+    let payload;
+    if (hasPrefix) {
+      payload = { message: msg };
+    } else if (activeTab === "party") {
+      payload = { message: msg, channel: "party" };
+    } else if (activeTab === "guild") {
+      payload = { message: msg, channel: "guild" };
+    } else if (activeTab === "whisper") {
+      const targetName = typeof UI !== "undefined" ? UI._lastWhisperTarget : "";
+      if (!targetName) {
+        UI.notify("Dùng cú pháp: /w <tên nhân vật> <nội dung>", "warning");
+        return;
+      }
+      payload = { message: msg, channel: "whisper", targetName };
+    } else {
+      payload = { message: msg, channel: "world" };
+      if (activeTab === "system" && typeof UI !== "undefined") UI.setChatTab?.("world");
+    }
+    Net.command("chat.send", payload).then((res) => {
+      if (res && res.ok === false) {
+        UI.notify(res.error?.message || "Không gửi được tin nhắn.", "warning");
+      }
+    });
     inp.value = "";
     inp.blur();
   },
@@ -1531,6 +1757,51 @@ const Net = {
         ob.title = "";
       }
     }
+  },
+
+  _applyRemoteMove(data, now = Date.now()) {
+    try {
+      const pid = data?.id || data?.socketId || data?.userId;
+      if (!pid || pid === socket?.id) return;
+      const tileX = Number(data.x), tileY = Number(data.y);
+      if (!Number.isFinite(tileX) || !Number.isFinite(tileY)) return;
+
+      if (!S.players.has(pid)) {
+        Net._upsertOther(data);
+      }
+
+      const op = S.players.get(pid);
+      if (!op) return;
+      if (data.userId) op.userId = data.userId;
+      if (typeof data.name === "string" && data.name) op.name = data.name;
+      if (typeof data.username === "string" && data.username) op.username = data.username;
+      if (data.gender) op.gender = data.gender;
+      if (data.profession !== undefined) op.profession = data.profession;
+      if (data.equipment && typeof data.equipment === "object") op.equipment = data.equipment;
+      if (Number.isFinite(Number(data.hp))) op.hp = Number(data.hp); // hồi sinh/hồi máu của người khác
+      if (Number.isFinite(Number(data.maxHp))) op.maxHp = Number(data.maxHp);
+      if (data.pkMode) op.pkMode = data.pkMode;
+      if (typeof data.glowTier === "number") op.glowTier = data.glowTier;
+      if (typeof data.enhanceMaxLevel === "number") op.enhanceMaxLevel = data.enhanceMaxLevel;
+      const prevX = op.tx ?? op.x ?? tileX;
+      const prevY = op.ty ?? op.y ?? tileY;
+      const moveDx = tileX - Number(prevX);
+      const moveDy = tileY - Number(prevY);
+      if (moveDx || moveDy) {
+        op.direction = Math.abs(moveDx) >= Math.abs(moveDy)
+          ? (moveDx < 0 ? "left" : "right")
+          : (moveDy < 0 ? "up" : "down");
+      }
+      if (!op.isMoving) op.walkDistance = 0;
+      op.isMoving = true;
+      op.moveUntil = now + 240;
+      op.tx = tileX;
+      op.ty = tileY;
+      op.tpx = tileX * CFG.TS + CFG.TS / 2;
+      op.tpy = tileY * CFG.TS + CFG.TS / 2;
+      if (typeof EntitySnapshots !== "undefined") EntitySnapshots.push(op, op.tpx, op.tpy);
+      op.px = op.tpx; op.py = op.tpy; // vị trí logic = mới nhất từ server (hình vẽ vẫn nội suy riêng)
+    } catch (e) { console.error("player_move error:", e); }
   },
 
   _upsertOther(p) {

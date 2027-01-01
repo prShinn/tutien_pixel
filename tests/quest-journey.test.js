@@ -77,3 +77,21 @@ test("auto travel gives up when the character cannot advance", () => {
   assert.equal(World.journey, null);
   assert.match(notes.at(-1), /bị chặn/);
 });
+
+test("auto travel preserves autoFight flag and clears autoPack on arrival", () => {
+  const { World, S, planned } = harness();
+  S.autoFight = true;
+  S.autoPack = { key: "OLD_PACK", x: 10, y: 10 };
+  World.travelTo({ mapCode: "town", x: 200, y: 150, label: "Bãi Sói" });
+  assert.equal(S.autoFight, true, "auto travel must not turn off autoFight");
+  assert.equal(World.isAutoTraveling(), true, "isAutoTraveling must be true during journey");
+  assert.equal(S.autoPack, null, "old autoPack must be cleared so destination pack is picked on arrival");
+  assert.deepEqual(planned, [[200, 150]]);
+  World.processJourney(Date.now() + 200);
+  assert.ok(World.journey, "active autoFight must not abort journey");
+  Object.assign(S.player, { x: 196, y: 150, targetMovePos: null });
+  World.processJourney(Date.now() + 1000);
+  assert.equal(World.isAutoTraveling(), false, "isAutoTraveling must clear on arrival");
+  assert.equal(S.autoFight, true, "autoFight remains enabled after arrival");
+  assert.equal(S.autoPack, null);
+});

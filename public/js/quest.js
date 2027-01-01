@@ -42,6 +42,14 @@ const QuestUI = {
     modal?.addEventListener("click", (event) => {
       if (event.target === modal) this.close();
     });
+    if (typeof window !== "undefined" && window.innerWidth <= 760) {
+      const tracker = document.getElementById("quest-tracker");
+      if (tracker && !tracker.classList.contains("collapsed")) {
+        tracker.classList.add("collapsed");
+        const btn = document.getElementById("btn-quest-collapse");
+        if (btn) btn.textContent = "+";
+      }
+    }
   },
 
   toggle() {
@@ -299,6 +307,7 @@ const QuestUI = {
         }
       }
       this.syncPlayer(result.player);
+      if (action === "claim" && typeof Sound !== "undefined") Sound.play("levelUp");
       this.message = action === "claim"
         ? "Đã nhận phần thưởng nhiệm vụ."
         : action === "accept"

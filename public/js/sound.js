@@ -4,7 +4,7 @@
 //    - Hệ thống Âm thanh Toàn diện (Web Audio Sound Engine):
 //      + Bộ tổng hợp âm thanh hiệu ứng (Procedural SFX Synthesizer) 0 KB dung lượng.
 //      + Bộ phát nhạc nền không gian Tiên hiệp Cổ phong (Procedural Zen Guqin Ambient).
-//      + Quản lý Âm lượng, Bật/Tắt (Mute/Unmute), tự động lưu tùy chọn vào localStorage.
+//      + Quản lý Âm lượng, Bật/Tắt (Mute/Unmute), đồng bộ qua BE/Socket (không lưu localStorage).
 // 2. CẤU HÌNH LIÊN QUAN:
 //    - Web Audio API (AudioContext, OscillatorNode, GainNode, BiquadFilterNode).
 //    - Tự động thích ứng chính sách Autoplay Policy của trình duyệt hiện đại.
@@ -30,10 +30,6 @@ const Sound = {
 
   init() {
     if (this._initialized) return;
-    try {
-      this._sfxMuted = localStorage.getItem("tutien_sfx_muted") === "1";
-      this._bgmMuted = localStorage.getItem("tutien_bgm_muted") === "1";
-    } catch { /* local storage optional */ }
 
     const unlock = () => {
       this._ensureAudioContext();
@@ -77,21 +73,40 @@ const Sound = {
   },
 
   // ── BẬT / TẮT SFX VÀ BGM ──
-  toggleSfx() {
+  setMuted({ sfxMuted, bgmMuted } = {}, { sync = false } = {}) {
+    if (typeof sfxMuted === "boolean") {
+      this._sfxMuted = sfxMuted;
+      if (this._sfxGain && this._ctx) {
+        this._sfxGain.gain.setValueAtTime(this._sfxMuted ? 0 : 0.85, this._ctx.currentTime);
+      }
+    }
+    if (typeof bgmMuted === "boolean") {
+      this._bgmMuted = bgmMuted;
+      if (this._bgmGain && this._ctx) {
+        this._bgmGain.gain.setValueAtTime(this._bgmMuted ? 0 : 0.35, this._ctx.currentTime);
+      }
+      if (this._bgmMuted) this.stopBgm();
+      else if (this._ctx && !this._bgmRunning) this.startBgm();
+    }
+    if (sync && typeof Net !== "undefined") {
+      Net.syncPreferences?.({ sfxMuted: this._sfxMuted, bgmMuted: this._bgmMuted });
+    }
+  },
+
+  toggleSfx({ sync = true } = {}) {
     this._ensureAudioContext();
     this._sfxMuted = !this._sfxMuted;
-    try { localStorage.setItem("tutien_sfx_muted", this._sfxMuted ? "1" : "0"); } catch {}
     if (this._sfxGain && this._ctx) {
       this._sfxGain.gain.setValueAtTime(this._sfxMuted ? 0 : 0.85, this._ctx.currentTime);
     }
     if (!this._sfxMuted) this.play("click");
+    if (sync && typeof Net !== "undefined") Net.syncPreferences?.({ sfxMuted: this._sfxMuted });
     return !this._sfxMuted;
   },
 
-  toggleBgm() {
+  toggleBgm({ sync = true } = {}) {
     this._ensureAudioContext();
     this._bgmMuted = !this._bgmMuted;
-    try { localStorage.setItem("tutien_bgm_muted", this._bgmMuted ? "1" : "0"); } catch {}
     if (this._bgmGain && this._ctx) {
       this._bgmGain.gain.setValueAtTime(this._bgmMuted ? 0 : 0.35, this._ctx.currentTime);
     }
@@ -100,6 +115,7 @@ const Sound = {
     } else {
       this.startBgm();
     }
+    if (sync && typeof Net !== "undefined") Net.syncPreferences?.({ bgmMuted: this._bgmMuted });
     return !this._bgmMuted;
   },
 
@@ -153,6 +169,9 @@ const Sound = {
           break;
         case "portal":
           this._synthPortal(ctx);
+          break;
+        case "telegraph":
+          this._synthTelegraph(ctx);
           break;
         case "craft":
         case "buy":
@@ -228,6 +247,26 @@ const Sound = {
       critOsc.start(t);
       critOsc.stop(t + 0.19);
     }
+  },
+
+  // Tiếng cảnh báo Boss/Tinh Anh tụ chiêu
+  _synthTelegraph(ctx) {
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(135, t + 0.18);
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(480, t);
+    gain.gain.setValueAtTime(0.18, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this._sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.2);
   },
 
   // Tiếng đánh hụt (Miss)

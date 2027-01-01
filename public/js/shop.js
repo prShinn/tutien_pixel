@@ -52,7 +52,16 @@ const Shop = {
       greetEl.hidden = !npc?.dialog;
     }
     this.render();
-    document.getElementById("shop-modal")?.classList.add("open");
+    const modal = document.getElementById("shop-modal");
+    if (modal) {
+      if (!modal._backdropBound && typeof modal.addEventListener === "function") {
+        modal._backdropBound = true;
+        modal.addEventListener("click", (event) => {
+          if (event.target === modal) Shop.close();
+        });
+      }
+      modal.classList.add("open");
+    }
   },
 
   // Nhiệm vụ ẩn không có dấu báo nên NPC bán hàng luôn có lối vào hội thoại nhiệm vụ.
@@ -318,6 +327,7 @@ const Shop = {
         const result = await Net.mutate("POST", API.PATHS.player.buy, { itemCode: id, quantity: amount });
         if (!result?.player) return UI.notify(result?.error || result?.message || "Không thể mua vật phẩm.", "error");
         Net.applyPlayerSnapshot(result.player, { render: false });
+        if (typeof Sound !== "undefined") Sound.play("buy");
         UI.log(`Mua: ${item.icon || "📦"} ${item.name} x${amount} (-${result.result?.price ?? item.giaMua * amount} xu)`, "loot");
         UI.notify(`Đã mua ${item.name} x${amount}.`, "success");
         UI.buildInv(); UI.update(); this.render();
@@ -544,6 +554,7 @@ const Shop = {
       if (!result?.player) return UI.notify(result?.error || result?.message || "Không thể bán vật phẩm.", "error");
       Net.applyPlayerSnapshot(result.player, { render: false });
       this._sellPicks?.clear();
+      if (typeof Sound !== "undefined") Sound.play("coin");
       const qty = result.result?.quantity || 0, xu = result.result?.price || 0;
       UI.log(`Bán ${items.length} dòng (${qty} vật phẩm): +${xu} xu`, "loot");
       UI.notify(`Đã bán ${qty} vật phẩm (+${xu} xu).`, "success");
@@ -569,6 +580,7 @@ const Shop = {
         });
         if (!result?.player) return UI.notify(result?.error || result?.message || "Không thể bán vật phẩm.", "error");
         Net.applyPlayerSnapshot(result.player, { render: false });
+        if (typeof Sound !== "undefined") Sound.play("coin");
         UI.log(`Bán: ${item.name} x${amount} (+${result.result?.price || 0} xu)`, "loot");
         UI.notify(`Đã bán ${item.name} x${amount} (+${result.result?.price || 0} xu).`, "success");
         UI.buildInv(); UI.update(); this.render();

@@ -13,7 +13,7 @@ test("Môi trường test cấu hình tối thiểu: Kiểm tra độ trễ gõ 
   // Đảm bảo không gọi buildPreviewCache() hay vẽ lại địa hình khi nhập tọa độ/bán kính
   assert.match(
     mapEditorJs,
-    /for \(const id of \["monster-center-x", "monster-center-y"\]\) \$\(id\)\.addEventListener\("input", \(\) => \{ editor\.dirty = true; requestDraw\(\); \}\);/
+    /for \(const id of \["monster-center-x", "monster-center-y", "monster-radius"\]\) \$\(id\)\.addEventListener\("input", \(\) => \{ editor\.dirty = true; updateMonsterStepUI\(\); requestDraw\(\); \}\);/
   );
 
   // Đảm bảo requestDraw dùng requestAnimationFrame debounce (không block luồng chính)
@@ -164,7 +164,7 @@ test("Môi trường test cấu hình tối thiểu: Debounce tìm kiếm chốn
 
 test("Môi trường test cấu hình tối thiểu: Backend list worlds không block Event Loop (Latency < 20ms)", () => {
   const beWorldService = fs.readFileSync(
-    path.join("D:", "Setup", "mine", "tutien_pixel_be", "src", "admin", "admin-world-service.js"),
+    path.resolve(__dirname, "..", "..", "tutien_pixel_be", "src", "admin", "admin-world-service.js"),
     "utf8"
   );
 

@@ -414,17 +414,22 @@ const World = {
   },
 
   // Mọi thao tác tay (bấm đất, phím di chuyển, Esc, chết…) đều đi qua đây nên cũng hủy tự tìm đường.
+  isAutoTraveling() {
+    return Boolean(World.journey || World.pendingNpcId);
+  },
+
   clearPendingNpcInteraction() {
     World.pendingNpcId = null;
     World.journey = null;
   },
 
   // Tự tìm đường tới { mapCode, x, y, label } hoặc NPC { mapCode, npcId, label }; khác bản đồ thì lần lượt qua cổng.
+  // Ưu tiên cao hơn tự động đánh: KHÔNG tắt S.autoFight, chỉ tạm nhường quyền điều khiển cho tới khi đến đích.
   travelTo(destination) {
     const player = S.player;
     if (!player || !destination?.mapCode) return false;
     World.clearPendingNpcInteraction();
-    if (S.autoFight && typeof toggleAuto === "function") toggleAuto(); // tự đánh sẽ kéo nhân vật đi chỗ khác
+    S.autoPack = null;
     S.target = null;
     S.pursuit = null;
     player.combatMove = false;
@@ -437,6 +442,7 @@ const World = {
 
   endJourney(message, tone = "warning") {
     World.journey = null;
+    S.autoPack = null;
     if (S.player) World.cancelPlayerMove(S.player);
     if (message) UI.notify(message, tone);
   },
@@ -446,7 +452,7 @@ const World = {
     const journey = World.journey;
     const player = S.player;
     if (!journey || !player) return;
-    if (S.target || S.autoFight || Number(player.hp) <= 0) { World.journey = null; return; }
+    if (S.target || Number(player.hp) <= 0) { World.journey = null; return; }
     if (journey.busy || player.isTeleporting) return;
     const moving = Boolean(player.movePath?.length || player.targetMovePos);
     if (S.mapCode !== journey.mapCode) {

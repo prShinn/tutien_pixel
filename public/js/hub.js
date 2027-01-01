@@ -220,7 +220,7 @@ const GameHub = {
   },
 
   async switchTab(tab) {
-    this._activeTab = ["checkin", "premium", "ledger"].includes(tab) ? tab : "checkin";
+    this._activeTab = ["checkin", "premium", "ledger", "leaderboard"].includes(tab) ? tab : "checkin";
     for (const btn of document.querySelectorAll("[data-hub-tab]")) {
       const active = btn.getAttribute("data-hub-tab") === this._activeTab;
       btn.setAttribute("aria-selected", String(active));
@@ -233,6 +233,7 @@ const GameHub = {
     if (this._activeTab === "checkin") await this.loadRetention();
     if (this._activeTab === "premium") await this.loadPremiumShop();
     if (this._activeTab === "ledger") await this.loadLedger(true);
+    if (this._activeTab === "leaderboard") await this.loadLeaderboard();
   },
 
   async loadRetention() {
@@ -456,6 +457,155 @@ const GameHub = {
       const bal = document.createElement("small");
       bal.textContent = `Sau GD: ${Number(entry.balanceAfter || 0).toLocaleString()} · ${entry.createdAt ? new Date(entry.createdAt).toLocaleString("vi-VN") : ""}`;
       row.append(reason, amount, bal);
+      listEl.appendChild(row);
+    }
+  },
+
+  async loadLeaderboard(by = this._leaderboardBy || "realm") {
+    const sortBy = by === "power" ? "power" : "realm";
+    this._leaderboardBy = sortBy;
+    for (const btn of document.querySelectorAll("[data-lb-by]")) {
+      const active = btn.getAttribute("data-lb-by") === sortBy;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+    const seq = ++this._leaderboardReqSeq || (this._leaderboardReqSeq = 1);
+    const listEl = document.getElementById("leaderboard-list");
+    const rankEl = document.getElementById("leaderboard-my-rank");
+    if (listEl) listEl.textContent = "Đang tải bảng xếp hạng...";
+    const res = await Net.get(`${API.PATHS.player.leaderboard}?limit=20&by=${encodeURIComponent(sortBy)}`);
+    if (seq !== this._leaderboardReqSeq) return;
+    if (!res?.ok) {
+      if (listEl) listEl.textContent = res?.error || "Không tải được bảng xếp hạng.";
+      return;
+    }
+    const myTitle = res.myTitle ? String(res.myTitle).trim() : "";
+    if (S.player) {
+      S.player.imperialTitle = res.myTitle ?? null;
+      S.player.powerRank = res.myPowerRank ?? res.myRank ?? null;
+      S.player.throneSeat = res.myThroneSeat ?? null;
+      S.player.customTitlePrefix = res.myCustomTitlePrefix ?? null;
+      UI.update?.();
+    }
+    const editBtn = document.getElementById("leaderboard-edit-title-btn");
+    if (editBtn) {
+      const seat = Number(res.myThroneSeat || S.player?.throneSeat || 0);
+      editBtn.hidden = !(seat >= 1 && seat <= 10);
+    }
+    if (rankEl) {
+      const label = sortBy === "power" ? "Hạng Chiến Lực" : "Hạng Đế Vị";
+      const displayTitle = myTitle
+        ? (myTitle.endsWith("Đại Đế") ? `👑 ${myTitle}` : myTitle)
+        : "Chưa đạt Đế Cảnh";
+      rankEl.textContent = res.myRank
+        ? `${label}: #${res.myRank} · Danh hiệu: ${displayTitle}`
+        : `Đế Vị Top 1–10 (Đại Đế): 👑 Đại Đế · Đại Đế ngoài Top 10: Ngụy Đế`;
+    }
+    this.renderLeaderboard(res.entries || [], sortBy);
+  },
+
+  async challengeThrone(seat) {
+    if (!authToken) return UI.notify("Hãy đăng nhập tài khoản để khiêu chiến Đế Vị.", "warning");
+    if (typeof Auth !== "undefined" && Auth.isDemoAccount?.()) {
+      return UI.notify("Tài khoản chơi thử không thể khiêu chiến Đế Vị. Hãy đăng ký tài khoản thật.", "warning");
+    }
+    const res = typeof socket !== "undefined" && socket?.connected && typeof Net.command === "function"
+      ? await Net.command("imperial.challenge", { seat })
+      : await Net.post(API.PATHS.player.challengeThrone, { seat });
+    const data = res?.result || res;
+    if (res?.ok === false || data?.error) {
+      UI.notify(res?.error?.message || data?.error || "Không thể khiêu chiến lúc này.", "warning");
+      return;
+    }
+    if (data?.won) {
+      if (typeof Sound !== "undefined") Sound.play("levelUp");
+      UI.notify(`👑 ${data.summary || `Đã đoạt Đế Vị #${data.claimedSeat || seat}!`}`, "success");
+      if (S.player) {
+        S.player.throneSeat = data.claimedSeat || seat;
+        S.player.powerRank = data.powerRank ?? S.player.powerRank ?? null;
+        S.player.imperialTitle = data.imperialTitle || "Đại Đế";
+        UI.update?.();
+      }
+      await this.loadLeaderboard("realm");
+      UI.openImperialTitleModal?.({ seat: data.claimedSeat || seat, loserName: data.loserName });
+    } else {
+      UI.notify(`⚔ ${data?.summary || "Khiêu chiến thất bại."}`, "warning");
+    }
+  },
+
+  renderLeaderboard(entries, sortBy = "realm") {
+    const listEl = document.getElementById("leaderboard-list");
+    if (!listEl) return;
+    listEl.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement("div");
+      empty.className = "hub-empty";
+      empty.textContent = "Chưa có đạo hữu nào lên bảng xếp hạng.";
+      listEl.appendChild(empty);
+      return;
+    }
+    const profLabels = { MELEE: "Kiếm Khách", ARCHER: "Cung Thủ", MAGE: "Pháp Sư" };
+    const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
+    const mySeat = Number(S.player?.throneSeat || 0);
+    for (const entry of entries) {
+      const row = document.createElement("div");
+      const rawTitle = entry.imperialTitle ? String(entry.imperialTitle).trim() : "";
+      const isEmperor = rawTitle.endsWith("Đại Đế");
+      row.className = `lb-row${entry.isMe ? " is-me" : ""}${isEmperor ? " is-emperor" : ""}`;
+      const rank = document.createElement("span");
+      rank.className = "lb-rank";
+      rank.textContent = medals[entry.rank] || `#${entry.rank}`;
+      const info = document.createElement("div");
+      info.className = "lb-info";
+      const nameLine = document.createElement("div");
+      nameLine.className = "lb-name-line";
+      const name = document.createElement("strong");
+      name.textContent = `${entry.name || "Ẩn danh"}${entry.isMe ? " (Tôi)" : ""}`;
+      nameLine.append(name);
+      if (rawTitle) {
+        const titleBadge = document.createElement("span");
+        titleBadge.className = `lb-title ${isEmperor ? "is-daide" : "is-nguyde"}`;
+        titleBadge.textContent = isEmperor ? `👑 ${rawTitle}` : rawTitle;
+        nameLine.append(titleBadge);
+      }
+      const meta = document.createElement("small");
+      meta.textContent = `${entry.tenCanhGioi || "Luyện Thể"} Tầng ${Number(entry.realmStage || 1)} · ${profLabels[entry.profession] || "Tu sĩ"} · ${entry.rootName || entry.linhCan || ""}`;
+      info.append(nameLine, meta);
+      const metric = document.createElement("div");
+      metric.className = "lb-metrics";
+      const mainStat = document.createElement("span");
+      mainStat.className = "lb-power";
+      mainStat.textContent = sortBy === "realm"
+        ? `⚔ ${Number(entry.combatPower || 0).toLocaleString()} OVR`
+        : `⚔ ${Number(entry.combatPower || 0).toLocaleString()} Chiến lực`;
+      const subStat = document.createElement("small");
+      subStat.className = "lb-sub-stat";
+      subStat.textContent = `${entry.tenCanhGioi || "Luyện Thể"} Tầng ${Number(entry.realmStage || 1)} · ${Number(entry.tuVi || 0).toLocaleString()} Tu vi`;
+      metric.append(mainStat, subStat);
+      row.append(rank, info, metric);
+      const targetSeat = Number(entry.throneSeat || 0);
+      if (sortBy === "realm" && !entry.isMe && targetSeat >= 1 && targetSeat <= 10 && (!mySeat || mySeat > targetSeat)) {
+        const duelBtn = document.createElement("button");
+        duelBtn.type = "button";
+        duelBtn.className = "sbtn lb-challenge-btn";
+        duelBtn.textContent = "⚔ Khiêu chiến";
+        duelBtn.onclick = async () => {
+          duelBtn.disabled = true;
+          try { await this.challengeThrone(targetSeat); } finally { duelBtn.disabled = false; }
+        };
+        row.appendChild(duelBtn);
+      }
+      if (!entry.isMe && entry.name) {
+        const msgBtn = document.createElement("button");
+        msgBtn.type = "button";
+        msgBtn.className = "sbtn lb-msg-btn";
+        msgBtn.textContent = "Nhắn";
+        msgBtn.onclick = () => {
+          this.closeHub();
+          UI.whisperTarget?.(entry.name);
+        };
+        row.appendChild(msgBtn);
+      }
       listEl.appendChild(row);
     }
   },

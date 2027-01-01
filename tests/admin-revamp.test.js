@@ -786,7 +786,7 @@ test("Map Editor performance cache (terrainDirty) and Monster Pack paging & inst
   const mapEditorJs = fs.readFileSync(path.join(publicDir, "admin", "map-editor.js"), "utf8");
   const mapEditorHtml = fs.readFileSync(path.join(publicDir, "admin", "map-editor.html"), "utf8");
   const serverJs = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
-  const beWorldService = fs.readFileSync(path.join("D:", "Setup", "mine", "tutien_pixel_be", "src", "admin", "admin-world-service.js"), "utf8");
+  const beWorldService = fs.readFileSync(path.resolve(__dirname, "..", "..", "tutien_pixel_be", "src", "admin", "admin-world-service.js"), "utf8");
 
   // 1. Terrain dirty flag for 60fps input typing performance
   assert.match(mapEditorJs, /terrainDirty:\s*true/);

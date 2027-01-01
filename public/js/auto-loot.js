@@ -1,17 +1,6 @@
 const AutoLoot = (() => {
-  const STORAGE_KEY = "tutien.autoLoot.v1";
   const attempts = new Map();
-
-  function readEnabled() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved === null ? true : saved === "true";
-    } catch {
-      return true;
-    }
-  }
-
-  let enabled = readEnabled();
+  let enabled = true;
 
   return {
     isEnabled() {
@@ -21,7 +10,6 @@ const AutoLoot = (() => {
     setEnabled(value) {
       enabled = Boolean(value);
       attempts.clear();
-      try { localStorage.setItem(STORAGE_KEY, String(enabled)); } catch { }
       return enabled;
     },
 

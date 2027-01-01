@@ -64,6 +64,9 @@ const SkillVFX = {
     BUA_SON_TACH: "mountain-slam", CHUY_THIET_COT: "shatter",
     DAO_LIET_NGUYET: "crescent", THUONG_BACH_BO: "piercing-thrust",
     CUNG_LIEN_CHAU: "arrow-volley", NO_PHA_GIAP: "crossbow-bolt",
+    CB_VAN_KIEM: "blade-rain", CB_THIET_HO: "shield", CB_CHIEN_Y: "solar-mark", CB_LUOT_BO: "leaf-speed",
+    CT_TAN_HOA: "arrow-fan", CT_THIEN_TIEN: "arrow-rain", CT_PHONG_HANH: "leaf-speed",
+    PS_KET_GIOI: "water-shield", PS_TU_KHI: "meditate", PS_NGUNG_LINH: "orbit", PS_THIEN_DIA: "five-elements",
     KIM_KICH: "slash", THIET_HO: "shield", PHA_GIAP: "shatter", KIM_LUAN: "orbit",
     VAN_KIM_TRAM: "blade-rain", KIM_SAT_THANH: "crescent",
     MOC_DUONG: "heal", RE_MOC: "root", SINH_TRUONG: "growth", MOC_LAO: "branch",
@@ -160,6 +163,8 @@ const SkillVFX = {
     "mountain-slam": "Sơn hà giáng",
     "piercing-thrust": "Bách bộ xuyên vân",
     "arrow-volley": "Liên châu",
+    "arrow-fan": "Tán hoa tiễn",
+    "arrow-rain": "Thiên tiễn vũ",
     "crossbow-bolt": "Phá giáp nỏ",
     "stone-cage": "Thạch lao",
     "light-blade": "Quang đao",
@@ -414,6 +419,46 @@ const SkillVFX = {
     if (this.active.length > this.maxActive) this.active.splice(0, this.active.length - this.maxActive);
   },
 
+  telegraphImpact(x, y, radiusPx, element = "COMMON") {
+    const key = String(element || "COMMON").toUpperCase();
+    const root = this.palette[key] ? key : "COMMON";
+    const form = ({
+      KIM: "shatter",
+      MOC: "root",
+      THUY: "ice-pool",
+      HOA: "flame-field",
+      THO: "quake",
+      QUANG: "sun-column",
+      AM: "void-field",
+      PHONG: "vortex",
+      LOI: "lightning-rain",
+    })[root] || "starburst";
+    const profile = {
+      code: `TELEGRAPH_${root}`,
+      root,
+      form,
+      effect: "",
+      tier: 3,
+      aoe: true,
+      aoeR: 0,
+      aoeRadius: Math.max(12, Number(radiusPx) || 24),
+      category: "ACTIVE",
+      label: "",
+      durationMs: 560,
+      palette: this.palette[root] || this.palette.COMMON,
+    };
+    const pt = { x: Number(x) || 0, y: Number(y) || 0, miss: false, critical: false, groundOffset: 6 };
+    this.active.push({
+      profile,
+      from: pt,
+      targets: [pt],
+      mode: "impact",
+      startedAt: Date.now(),
+      duration: 560,
+    });
+    if (this.active.length > this.maxActive) this.active.splice(0, this.active.length - this.maxActive);
+  },
+
   preview(skillData) {
     const skill = this.normalize(skillData);
     if (!S.player || !skill) return;
@@ -595,6 +640,10 @@ const SkillVFX = {
       for (const offset of [-7, 0, 7]) {
         this.drawProjectile(origin, { x: point.x, y: point.y + offset }, palette, progress, "arrow", profile.tier);
       }
+    } else if (form === "arrow-fan") {
+      this.drawArrowFan(origin, point, palette, progress, profile.tier);
+    } else if (form === "arrow-rain") {
+      this.drawArrowRain(point, palette, progress, profile.tier);
     } else if (form === "crossbow-bolt") {
       this.drawProjectile(origin, point, palette, progress, "bolt", profile.tier);
     } else if (form === "mace-crush") {
@@ -854,6 +903,42 @@ const SkillVFX = {
     if (progress > 0.55) {
       if (outcome.miss) this.drawPixelRing(point.x + ux * 7, point.y - 5, 5, palette.accent, 0.7, 1);
       else this.drawBurst(point, palette, (progress - 0.55) / 0.45, tier, 0);
+    }
+  },
+
+  drawArrowFan(origin, point, palette, progress, tier) {
+    const baseAngle = Math.atan2(point.y - origin.y, point.x - origin.x);
+    const distance = Math.max(18, Math.hypot(point.x - origin.x, point.y - origin.y));
+    const angles = [-0.36, -0.18, 0, 0.18, 0.36];
+    for (let i = 0; i < angles.length; i += 1) {
+      const a = baseAngle + angles[i];
+      const target = { x: origin.x + Math.cos(a) * distance, y: origin.y + Math.sin(a) * distance };
+      this.drawProjectile(origin, target, palette, progress, "arrow", tier);
+    }
+  },
+
+  drawArrowRain(point, palette, progress, tier) {
+    const radius = 14 + (tier >= 3 ? 6 : 0);
+    this.drawPixelRing(point.x, point.y + 4, radius, palette.main, Math.max(0.25, 0.78 - progress * 0.4), 1);
+    const offsets = [
+      [-10, -4, 0], [8, -6, 0.1], [-3, 2, 0.18], [12, 3, 0.24],
+      [-13, 5, 0.3], [3, -8, 0.36], [0, 0, 0.42],
+    ];
+    for (let i = 0; i < offsets.length; i += 1) {
+      const [ox, oy, delay] = offsets[i];
+      const local = (progress - delay) / 0.56;
+      if (local <= 0 || local >= 1) continue;
+      const x = point.x + ox;
+      const landY = point.y + oy;
+      if (local < 0.72) {
+        const drop = local / 0.72;
+        const y = landY - 34 + drop * 34;
+        this.colorStamp(x, y - 5, 2, palette.dark, 0.9);
+        this.colorStamp(x, y - 2, 2, palette.main, 0.95);
+        this.colorStamp(x, y + 1, 3, palette.light, 1);
+      } else {
+        this.drawBurst({ x, y: landY }, palette, (local - 0.72) / 0.28, 1, 0);
+      }
     }
   },
 

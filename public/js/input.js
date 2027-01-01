@@ -14,17 +14,32 @@
 
 const Input = {
   keys: {},
+  joystick: { dx: 0, dy: 0, active: false, pointerId: null },
   _lastMoveEmit: 0,
   _initialized: false,
   _resizeHandler: null,
 
   hasActiveKeys() {
+    if (Input.joystick?.active) return true;
     for (const key in Input.keys) if (Input.keys[key]) return true;
     return false;
   },
 
+  _resetJoystick() {
+    Input.joystick.dx = 0;
+    Input.joystick.dy = 0;
+    Input.joystick.active = false;
+    Input.joystick.pointerId = null;
+    if (typeof document === "undefined") return;
+    const joy = document.getElementById("touch-joystick");
+    if (joy?.classList?.remove) joy.classList.remove("is-active");
+    const knob = document.getElementById("touch-joystick-knob");
+    if (knob?.style) knob.style.transform = "";
+  },
+
   stopMovement() {
     for (const key of Object.keys(Input.keys)) delete Input.keys[key];
+    Input._resetJoystick();
     if (!S.player) return;
     World.clearPendingNpcInteraction?.();
     World.cancelPlayerMove(S.player);
@@ -34,6 +49,27 @@ const Input = {
       S.player.isMoving = false;
       Net.emitMove();
     }
+  },
+
+  cycleTarget() {
+    const player = S.player;
+    if (!player) return null;
+    let pool = (S.monsters || [])
+      .filter((monster) => monster && !monster.dead && Number(monster.hp) > 0)
+      .sort((a, b) => dist(a.px, a.py, player.px, player.py) - dist(b.px, b.py, player.px, player.py));
+    if (!pool.length && S.players?.values) {
+      pool = [...S.players.values()]
+        .filter((other) => other && Number(other.hp) > 0)
+        .sort((a, b) => dist(a.px, a.py, player.px, player.py) - dist(b.px, b.py, player.px, player.py));
+    }
+    if (!pool.length) return null;
+    const currentIndex = pool.indexOf(S.target);
+    S.target = pool[(currentIndex + 1) % pool.length];
+    player._spaceApproachTargetId = null;
+    player.combatMove = false;
+    if (typeof Sound !== "undefined") Sound.play("click");
+    UI.updateTargetHud?.(S.target);
+    return S.target;
   },
 
   _hasBlockingModal() {
@@ -60,6 +96,7 @@ const Input = {
       canvas.width = cW;
       canvas.height = cH;
       ctx.imageSmoothingEnabled = false;
+      if (typeof UI !== "undefined") UI.applyHudScale?.();
     };
 
     window.addEventListener("keydown", (e) => {
@@ -69,42 +106,46 @@ const Input = {
       if (e.code === "Escape") {
         if (isInput) {
           e.preventDefault();
+          if (typeof UI !== "undefined" && typeof UI.toggleChat === "function") UI.toggleChat(false);
           active.blur();
           Input.stopMovement();
           return;
         }
-        const hubOrMailOpen = typeof GameHub !== "undefined" && (GameHub.isMailOpen?.() || GameHub.isHubOpen?.());
-        if (hubOrMailOpen) {
+        if (document.querySelector?.("dialog.game-dialog[open]")) return;
+        const questModal = document.getElementById("quest-modal");
+        const questOpen = questModal && questModal.style.display === "flex";
+        const anyModalOpen = Input._hasBlockingModal() || questOpen;
+        if (anyModalOpen) {
           e.preventDefault();
-          GameHub.closeMail?.();
-          GameHub.closeHub?.();
+          if (typeof GameHub !== "undefined") {
+            GameHub.closeMail?.();
+            GameHub.closeHub?.();
+            GameHub.closeAll?.();
+          }
+          if (typeof Shop !== "undefined") Shop.close?.();
+          if (typeof AlchemyUI !== "undefined") AlchemyUI.close?.();
+          if (typeof Cultivation !== "undefined") Cultivation.closeBreakthroughModal?.();
+          if (typeof DialogUI !== "undefined") DialogUI.close?.();
+          const menu = document.getElementById("kpah-menu-modal");
+          if (menu) menu.style.display = "none";
+          const continent = document.getElementById("continent-modal");
+          if (continent) continent.style.display = "none";
+          if (typeof QuestUI !== "undefined") QuestUI.close?.();
+          UI.toggleHudSettings?.(false);
+          if (active && typeof active.blur === "function" && active !== document.body) active.blur();
           Input.stopMovement();
           return;
         }
-        S.target = null;
-        if (S.player) {
-          World.clearPendingNpcInteraction?.();
-          World.cancelPlayerMove(S.player);
-          S.player.combatMove = false;
-        }
-        Shop.close();
-        if (typeof AlchemyUI !== "undefined") AlchemyUI.close?.();
-        if (typeof Cultivation !== "undefined") Cultivation.closeBreakthroughModal?.();
-        DialogUI.close();
-        const menu = document.getElementById("kpah-menu-modal");
-        if (menu) menu.style.display = "none";
-        const continent = document.getElementById("continent-modal");
-        if (continent) continent.style.display = "none";
-        QuestUI.close();
-        if (typeof GameHub !== "undefined") GameHub.closeAll();
-        UI.toggleHudSettings?.(false);
+        e.preventDefault();
+        Input.stopMovement();
+        UI.toggleHudSettings?.();
         return;
       }
       if (isInput) return;
       if (Input._hasBlockingModal()) return;
       Input.keys[e.code] = true;
       if (e.key) Input.keys[e.key.toLowerCase()] = true;
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      if (["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft", "Space"].includes(e.code)) {
         e.preventDefault();
       }
       if (e.code === "KeyQ" && !e.repeat && !isFormControl) {
@@ -118,24 +159,21 @@ const Input = {
       }
       if (!e.repeat && e.code === "Tab" && !isFormControl) {
         e.preventDefault();
-        const player = S.player;
-        if (!player) return;
-        const targets = (S.monsters || [])
-          .filter((monster) => monster && !monster.dead && Number(monster.hp) > 0)
-          .sort((a, b) => dist(a.px, a.py, player.px, player.py) - dist(b.px, b.py, player.px, player.py));
-        if (targets.length) {
-          const currentIndex = targets.indexOf(S.target);
-          S.target = targets[(currentIndex + 1) % targets.length];
-          if (player) {
-            player._spaceApproachTargetId = null;
-            player.combatMove = false;
-          }
-          UI.updateTargetHud(S.target);
-        }
+        Input.cycleTarget();
       }
-      if (e.code === "Enter" && !isFormControl) {
-        const ci = document.getElementById("chat-inp");
-        if (ci) ci.focus();
+      if (!e.repeat && e.code === "KeyH" && !isFormControl) {
+        if (typeof Inventory !== "undefined") Inventory.useQuickHeal?.();
+      }
+      if (!e.repeat && (e.code === "Enter" || e.code === "NumpadEnter") && !isFormControl) {
+        e.preventDefault();
+        Input.stopMovement();
+        if (typeof UI !== "undefined" && typeof UI.toggleChat === "function") {
+          UI.toggleChat(true);
+        } else {
+          const bar = document.getElementById("chat-bar");
+          if (bar) bar.style.display = "flex";
+          document.getElementById("chat-inp")?.focus?.();
+        }
       }
       if (!e.repeat && !isFormControl && (e.code === "Digit1" || e.key === "1")) SkillSystem.useSkill(0);
       if (!e.repeat && !isFormControl && (e.code === "Digit2" || e.key === "2")) SkillSystem.useSkill(1);
@@ -154,18 +192,117 @@ const Input = {
     });
     window.addEventListener("resize", Input._resizeHandler);
 
-    document
-      .getElementById("game-canvas")
-      .addEventListener("click", Input.onClick);
+    const gameCanvas = document.getElementById("game-canvas");
+    gameCanvas.addEventListener("click", Input.onClick);
+    gameCanvas.addEventListener("wheel", (e) => {
+      if (!S.player || Input._hasBlockingModal() || document.querySelector?.("dialog.game-dialog[open]")) return;
+      e.preventDefault();
+      const delta = Number(e.deltaY || 0);
+      if (!delta) return;
+      if (typeof Render !== "undefined") Render.adjustCameraZoom?.(delta < 0 ? 1 : -1);
+    }, { passive: false });
+
+    const miniMap = document.getElementById("mini-map");
+    if (miniMap && typeof miniMap.addEventListener === "function") {
+      miniMap.title = "Nhấp vào bản đồ nhỏ để tự di chuyển tới vị trí đó";
+      miniMap.addEventListener("click", (ev) => {
+        if (!S.player || S.player.dead || Input._hasBlockingModal() || !S.mapW || !S.mapH) return;
+        if (typeof miniMap.getBoundingClientRect !== "function") return;
+        const rect = miniMap.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const tx = Math.max(0, Math.min(S.mapW - 1, Math.floor(((ev.clientX - rect.left) / rect.width) * S.mapW)));
+        const ty = Math.max(0, Math.min(S.mapH - 1, Math.floor(((ev.clientY - rect.top) / rect.height) * S.mapH)));
+        const safe = typeof World !== "undefined" && typeof World.nearestWalkable === "function"
+          ? World.nearestWalkable(tx, ty)
+          : { tx, ty };
+        if (typeof World !== "undefined") World.clearPendingNpcInteraction?.();
+        S.target = null;
+        S.pursuit = null;
+        S.player.combatMove = false;
+        S.player._spaceApproachTargetId = null;
+        if (typeof World !== "undefined" && typeof World.planPlayerMove === "function" && !World.planPlayerMove(S.player, safe.tx, safe.ty)) {
+          UI?.notify?.("Không tìm được đường đến vị trí này.", "warning");
+          return;
+        }
+        if (typeof Sound !== "undefined") Sound.play("click");
+        if (typeof Render !== "undefined") Render.miniMap?.(Date.now(), true);
+      });
+    }
 
     document.getElementById("chat-inp").addEventListener("keydown", (e) => {
-      if (e.code === "Enter") {
-        Net.sendChat();
+      if (e.code === "Enter" || e.code === "NumpadEnter") {
         e.preventDefault();
         e.stopPropagation();
+        if (String(e.currentTarget.value || "").trim()) Net.sendChat();
+        if (typeof UI !== "undefined" && typeof UI.toggleChat === "function") UI.toggleChat(false);
         e.currentTarget.blur();
+      } else if (e.code === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof UI !== "undefined" && typeof UI.toggleChat === "function") UI.toggleChat(false);
+        e.currentTarget.blur();
+        Input.stopMovement();
       }
     });
+
+    const joy = document.getElementById("touch-joystick");
+    const knob = document.getElementById("touch-joystick-knob");
+    if (joy && typeof joy.addEventListener === "function") {
+      const MAX_RADIUS = 36;
+      const updateFromPointer = (ev) => {
+        if (typeof joy.getBoundingClientRect !== "function") return;
+        const rect = joy.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const rawX = ev.clientX - cx;
+        const rawY = ev.clientY - cy;
+        const len = Math.hypot(rawX, rawY);
+        const clamped = Math.min(MAX_RADIUS, len);
+        const ratio = clamped / MAX_RADIUS;
+        if (ratio < 0.12 || len < 0.001) {
+          Input.joystick.dx = 0;
+          Input.joystick.dy = 0;
+          if (knob?.style) knob.style.transform = "";
+          return;
+        }
+        const nx = rawX / len;
+        const ny = rawY / len;
+        Input.joystick.dx = nx * ratio;
+        Input.joystick.dy = ny * ratio;
+        if (knob?.style) {
+          const kx = Math.round(nx * clamped);
+          const ky = Math.round(ny * clamped);
+          knob.style.transform = `translate3d(${kx}px, ${ky}px, 0)`;
+        }
+      };
+      const release = (ev) => {
+        if (!Input.joystick.active) return;
+        if (Input.joystick.pointerId !== null && ev.pointerId !== undefined && ev.pointerId !== Input.joystick.pointerId) return;
+        Input._resetJoystick();
+        if (S.player?.isMoving) {
+          S.player.isMoving = false;
+          Net.emitMove?.();
+        }
+      };
+      joy.addEventListener("pointerdown", (ev) => {
+        if (!S.player || S.player.dead || Input._hasBlockingModal()) return;
+        ev.preventDefault?.();
+        Input.joystick.active = true;
+        Input.joystick.pointerId = ev.pointerId ?? null;
+        joy.classList?.add?.("is-active");
+        joy.setPointerCapture?.(ev.pointerId);
+        updateFromPointer(ev);
+      });
+      joy.addEventListener("pointermove", (ev) => {
+        if (!Input.joystick.active) return;
+        if (Input.joystick.pointerId !== null && ev.pointerId !== undefined && ev.pointerId !== Input.joystick.pointerId) return;
+        ev.preventDefault?.();
+        updateFromPointer(ev);
+      });
+      joy.addEventListener("pointerup", release);
+      joy.addEventListener("pointercancel", release);
+    }
   },
 
   onClick(e) {
@@ -201,22 +338,24 @@ const Input = {
       void Net.pickupLoot(selectedDrop.id);
       return;
     }
-    // PvP: click another player when either side is in Tàn sát; server enforces map safety and range.
+    // Click another player: always allow targeting (for Party invite); only engage combat when PK is allowed.
     for (const p of S.players?.values?.() || []) {
       if (!(Number(p.hp) > 0) || dist(p.px, p.py, wx, wy) >= 20) continue;
-      if (!Combat.canAttackPlayer(p)) {
-        UI.notify("Bật chế độ Tàn sát để chọn người đang Tu luyện làm mục tiêu.", "warning");
-        return;
-      }
       World.clearPendingNpcInteraction?.();
-      S.target = p; // đòn thường / kỹ năng / auto đều nhắm vào người này
+      S.target = p;
+      UI.updateTargetHud?.(p);
       if (S.player) {
         S.player._spaceApproachTargetId = null;
-        World.cancelPlayerMove(S.player);
-        const inRange = Combat.canReachWithBasic(S.player, p);
-        S.player.combatMove = !inRange;
-        if (inRange) Combat.attackPlayer(p);
-        else World.planCombatApproach(S.player, p, Date.now());
+        if (Combat.canAttackPlayer(p)) {
+          World.cancelPlayerMove(S.player);
+          const inRange = Combat.canReachWithBasic(S.player, p);
+          S.player.combatMove = !inRange;
+          if (inRange) Combat.attackPlayer(p);
+          else World.planCombatApproach(S.player, p, Date.now());
+        } else {
+          S.pursuit = null;
+          S.player.combatMove = false;
+        }
       }
       return;
     }

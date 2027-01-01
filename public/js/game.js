@@ -54,7 +54,10 @@ function update(dt) {
     const modalOpen = blockingModalOpen || (panelOpen && !S.autoFight);
     const manualBlocked = panelOpen;
     if (!p.dead && !modalOpen && !isTyping) {
-      const movementInput = manualBlocked ? { dx: 0, dy: 0, active: false } : World.movementVector(Input.keys);
+      const joyActive = Boolean(Input.joystick?.active) && Math.hypot(Input.joystick.dx || 0, Input.joystick.dy || 0) > 0.05;
+      const movementInput = manualBlocked
+        ? { dx: 0, dy: 0, active: false }
+        : (joyActive ? { dx: Input.joystick.dx, dy: Input.joystick.dy, active: true } : World.movementVector(Input.keys));
       const spaceHeld = !manualBlocked && Boolean(Input.keys["Space"]);
       let dx = movementInput.dx;
       let dy = movementInput.dy;
@@ -71,7 +74,9 @@ function update(dt) {
         Combat.validateTarget();
         if (S.pursuit && (!S.target || S.target.id !== S.pursuit.targetId)) S.pursuit = null;
         if (p.combatMove && (!S.target || S.target.dead)) p.combatMove = false;
-        if (S.autoFight && (!S.target || S.target.dead)) {
+        const autoTravelActive = Boolean(World.isAutoTraveling?.());
+        const autoFightActive = Boolean(S.autoFight && !autoTravelActive);
+        if (autoFightActive && (!S.target || S.target.dead || !Combat.canAttackTarget(S.target))) {
           // Auto chỉ săn trong bãi đã chốt lúc bật; bãi biến mất (đổi map) thì chốt lại bãi gần nhất.
           if (!S.autoPack || !S.monsters.some((m) => m && autoPackKey(m) === S.autoPack.key)) S.autoPack = pickNearestAutoPack(p);
           const packMonsters = S.monsters.filter((m) => m && !m.dead && S.autoPack && autoPackKey(m) === S.autoPack.key);
@@ -90,8 +95,8 @@ function update(dt) {
           }
         }
 
-        if (S.target?.dead || !S.target) p._spaceApproachTargetId = null;
-        if (spaceHeld && S.target && !S.target.dead) {
+        if (!S.target || S.target.dead || !Combat.canAttackTarget(S.target)) p._spaceApproachTargetId = null;
+        if (spaceHeld && S.target && Combat.canAttackTarget(S.target)) {
           if (!Combat.canReachWithBasic(p, S.target)) {
             p._spaceApproachTargetId = S.target.id;
             if (World.shouldReplanCombatApproach(p, S.target, Date.now())) {
@@ -101,7 +106,7 @@ function update(dt) {
         }
 
         const spaceApproachTarget = S.target && p._spaceApproachTargetId === S.target.id ? S.target : null;
-        const combatTarget = S.target && !S.target.dead && (S.autoFight || p.combatMove || spaceApproachTarget || S.pursuit) ? S.target : null;
+        const combatTarget = S.target && Combat.canAttackTarget(S.target) && (autoFightActive || p.combatMove || spaceApproachTarget || S.pursuit) ? S.target : null;
         const pursuitSkill = S.pursuit?.kind === "skill" ? SkillSystem.slotSkill(p, S.pursuit.slot) : null;
         const stopRange = pursuitSkill ? Combat.skillRange(pursuitSkill, p) * 0.9 : Combat.basicRange(p) * 0.86;
         if (combatTarget) {
@@ -220,8 +225,8 @@ function update(dt) {
       }
       if ((spaceHeld || p._spaceApproachTargetId) && S.atkCd <= 0) {
         const attackRange = Combat.basicRange(S.player);
-        let best = (S.target && !S.target.dead && Combat.canReachWithBasic(p, S.target)) ? S.target : null;
-        const lockedPlayer = Combat.isPlayerTarget(S.target);
+        let best = (S.target && Combat.canAttackTarget(S.target) && Combat.canReachWithBasic(p, S.target)) ? S.target : null;
+        const lockedPlayer = Combat.isPlayerTarget(S.target) && Combat.canAttackPlayer(S.target);
         if (!best && !p._spaceApproachTargetId && !lockedPlayer) {
           best = Combat.pickWeakest(S.monsters.filter((m) => !m.dead && dist(m.px, m.py, p.px, p.py) < attackRange && Combat.canReachWithBasic(p, m, attackRange)), p);
         }
@@ -233,10 +238,10 @@ function update(dt) {
           if (p._spaceApproachTargetId === best.id && (S.combatPending || S.atkCd > 0)) p._spaceApproachTargetId = null;
         }
       }
-      if (S.autoFight) {
+      if (S.autoFight && !World.isAutoTraveling?.()) {
         const attackRange = Combat.basicRange(S.player);
-        let best = (S.target && !S.target.dead && Combat.canReachWithBasic(p, S.target)) ? S.target : null;
-        if (!best && !Combat.isPlayerTarget(S.target)) {
+        let best = (S.target && Combat.canAttackTarget(S.target) && Combat.canReachWithBasic(p, S.target)) ? S.target : null;
+        if (!best && !(Combat.isPlayerTarget(S.target) && Combat.canAttackPlayer(S.target))) {
           best = Combat.pickWeakest(S.monsters.filter((m) => !m.dead && dist(m.px, m.py, p.px, p.py) < attackRange && Combat.canReachWithBasic(p, m, attackRange)), p);
         }
         if (best && !combatActionThisTick) {
@@ -256,11 +261,17 @@ function update(dt) {
       if (m) Monster.update(m, dt);
     }
 
-    // Cập nhật hiệu ứng FX và Floating Texts
-    S.floatingTexts = S.floatingTexts.filter((f) => { 
-      f.life -= dt; 
-      f.y -= dt * 0.02; // bay lên từ từ
-      return f.life > 0; 
+    // Cập nhật hiệu ứng FX và Floating Texts (nảy nhẹ lúc mới xuất hiện rồi trôi êm)
+    S.floatingTexts = S.floatingTexts.filter((f) => {
+      f.life -= dt;
+      f.x += (f.vx || 0) * dt;
+      if (f.vy !== undefined) {
+        f.y += f.vy * dt;
+        f.vy = Math.min(-0.006, f.vy + dt * 0.000045);
+      } else {
+        f.y -= dt * 0.02;
+      }
+      return f.life > 0;
     });
     S.combatFx = (S.combatFx || []).filter((fx) => {
       fx.life -= dt;
@@ -277,6 +288,11 @@ function update(dt) {
       StateBus.publishPlayerVitals(p);
       StateBus.publishPlayerPosition(p, S.mapCode);
       StateBus.publishTarget(S.target);
+    }
+    S._contextUiElapsed = (S._contextUiElapsed || 0) + dt;
+    if (S._contextUiElapsed >= 250) {
+      S._contextUiElapsed = 0;
+      if (typeof UI !== "undefined") UI.updateContextControls?.();
     }
   } catch (e) {
     console.error("Game loop error:", e);
@@ -521,6 +537,7 @@ function enterGame(map, x, y) {
   UI.initializeBuffEffectsToggle();
   UI.updateAutoHealToggle?.(Inventory.autoHealEnabled());
   UI.initializeHudLayout();
+  if (typeof Render !== "undefined") Render.initCameraZoom?.();
   if (typeof Sound !== "undefined") {
     UI.updateSoundToggle(!Sound.isSfxMuted());
     if (!Sound.isBgmMuted()) Sound.startBgm();

@@ -413,3 +413,372 @@ test('Input blocks gameplay hotkeys while Hub/Mail modals are open and handles E
   keydown(mkEvent('Digit1', '1'));
   assert.deepEqual(skillCalls, [0]);
 });
+
+test('Enter opens chat bar, Escape toggles settings when idle, and wheel zooms game canvas', () => {
+  const windowListeners = new Map();
+  const canvasListeners = new Map();
+  const chatListeners = new Map();
+  const doc = createFakeDocument([
+    'hub-modal', 'mail-modal', 'shop-modal', 'dialog-modal',
+    'kpah-menu-modal', 'continent-modal', 'game-canvas', 'chat-bar', 'chat-inp', 'canvas-area', 'kpah-chat-log',
+  ]);
+  doc.activeElement = null;
+  doc.querySelector = () => null;
+  const chatBar = doc.getElementById('chat-bar');
+  const chatInp = doc.getElementById('chat-inp');
+  chatBar.style.display = 'none';
+  chatInp.value = '';
+  chatInp.focus = () => { doc.activeElement = chatInp; };
+  chatInp.blur = () => { if (doc.activeElement === chatInp) doc.activeElement = null; };
+  chatInp.addEventListener = (ev, fn) => chatListeners.set(ev, fn);
+  Object.defineProperty(chatInp, 'offsetParent', { get: () => (chatBar.style.display === 'flex' ? {} : null) });
+  doc.getElementById('game-canvas').addEventListener = (ev, fn) => canvasListeners.set(ev, fn);
+  const events = [];
+  const zoomSteps = [];
+  let settingsOpen = false;
+  const sandbox = vm.createContext({
+    document: doc,
+    window: { addEventListener(ev, fn) { windowListeners.set(ev, fn); } },
+    canvas: { width: 1280, height: 720 },
+    ctx: { imageSmoothingEnabled: true },
+    cW: 1280,
+    cH: 720,
+    S: { player: { px: 10, py: 10, isMoving: false }, monsters: [], npcs: [] },
+    GameHub: { isMailOpen: () => false, isHubOpen: () => false, closeMail() {}, closeHub() {}, closeAll() {} },
+    SkillSystem: { useSkill() {} },
+    World: { clearPendingNpcInteraction() {}, cancelPlayerMove() {}, checkNpcInteract() {} },
+    QuestUI: { toggle() {}, close() {} },
+    Shop: { close() {} },
+    DialogUI: { close() {} },
+    Render: { adjustCameraZoom(step) { zoomSteps.push(step); } },
+    UI: {
+      toggleKpahMenu() {},
+      updateTargetHud() {},
+      applyHudScale() {},
+      toggleChat(force) {
+        const next = typeof force === 'boolean' ? force : chatBar.style.display !== 'flex';
+        chatBar.style.display = next ? 'flex' : 'none';
+        if (next) chatInp.focus();
+        else chatInp.blur();
+        events.push(`chat:${next}`);
+        return next;
+      },
+      toggleHudSettings(force) {
+        settingsOpen = typeof force === 'boolean' ? force : !settingsOpen;
+        events.push(`settings:${settingsOpen}`);
+        return settingsOpen;
+      },
+    },
+    Net: { emitMove() {}, sendChat() { events.push(`send:${chatInp.value}`); } },
+  });
+  const Input = runScript('public/js/input.js', sandbox, 'Input');
+  Input.init();
+  const keydown = windowListeners.get('keydown');
+  const mkEvent = (code, key) => ({ code, key, repeat: false, preventDefault() {}, stopPropagation() {} });
+
+  // Enter opens chat bar and focuses input
+  keydown(mkEvent('Enter', 'Enter'));
+  assert.equal(chatBar.style.display, 'flex');
+  assert.equal(doc.activeElement, chatInp);
+
+  // Escape inside chat input closes chat without toggling settings
+  chatListeners.get('keydown')({ ...mkEvent('Escape', 'Escape'), currentTarget: chatInp });
+  assert.equal(chatBar.style.display, 'none');
+  assert.equal(settingsOpen, false);
+
+  // Enter opens chat, typing + Enter sends and closes chat bar
+  keydown(mkEvent('Enter', 'Enter'));
+  chatInp.value = 'Xin chào';
+  chatListeners.get('keydown')({ ...mkEvent('Enter', 'Enter'), currentTarget: chatInp });
+  assert.equal(chatBar.style.display, 'none');
+  assert.ok(events.includes('send:Xin chào'));
+
+  // Escape with no modal toggles settings open then closed
+  keydown(mkEvent('Escape', 'Escape'));
+  assert.equal(settingsOpen, true);
+  keydown(mkEvent('Escape', 'Escape'));
+  assert.equal(settingsOpen, false);
+
+  // Mouse wheel zooms in/out and ignores wheel when modal is open
+  const wheel = canvasListeners.get('wheel');
+  wheel({ deltaY: -120, preventDefault() {} });
+  wheel({ deltaY: 120, preventDefault() {} });
+  assert.deepEqual(zoomSteps, [1, -1]);
+  doc.getElementById('hub-modal').style.display = 'flex';
+  sandbox.GameHub.isHubOpen = () => true;
+  wheel({ deltaY: -120, preventDefault() {} });
+  assert.deepEqual(zoomSteps, [1, -1]);
+});
+
+test('Render camera zoom clamps cleanly and UI auto HUD scale adapts across viewports', () => {
+  const renderSandbox = vm.createContext({
+    CFG: { DS: 3 },
+    cW: 1280,
+    cH: 720,
+    localStorage: { getItem: () => null, setItem() {} },
+    document: { getElementById: () => null },
+  });
+  const Render = runScript('public/js/render.js', renderSandbox, 'Render');
+  assert.equal(Render.displayScale(), 3);
+  assert.equal(Render.setCameraZoom(0.1), 0.6);
+  assert.equal(Render.displayScale(), 1.8);
+  assert.equal(Render.setCameraZoom(9), 2.0);
+  assert.equal(Render.displayScale(), 6);
+  assert.equal(Render.resetCameraZoom(), 1);
+  assert.equal(Render.displayScale(), 3);
+
+  const uiSandbox = vm.createContext({
+    document: { getElementById: () => null },
+    window: { innerWidth: 1920, innerHeight: 1080 },
+    localStorage: { getItem: () => null, setItem() {} },
+    S: { player: null },
+    CFG: {},
+  });
+  const UI = runScript('public/js/ui.js', uiSandbox, 'UI');
+  assert.equal(UI.computeAutoHudScale(390, 844), 1);
+  assert.ok(UI.computeAutoHudScale(1024, 640) < 0.85, 'compact laptop should shrink HUD');
+  assert.equal(UI.computeAutoHudScale(1440, 860), 1);
+  assert.ok(UI.computeAutoHudScale(1920, 1080) > 1.1, 'large 1080p monitor should scale HUD up');
+  assert.ok(UI.computeAutoHudScale(2560, 1440) > UI.computeAutoHudScale(1920, 1080));
+});
+
+test('Demo sessions are never persisted and tryAutoLogin rejects demo accounts', async () => {
+  const storage = new Map();
+  const fakeSessionStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+  const netSandbox = vm.createContext({
+    sessionStorage: fakeSessionStorage,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    AutoLoot: { isEnabled: () => true },
+    API: { BASE: 'http://localhost:3800', PATHS: {} },
+    S: { session: {}, player: null, inventory: [] },
+    window: { addEventListener() {} },
+    document: { getElementById: () => null },
+    console,
+  });
+  const Net = runScript('public/js/net.js', netSandbox, 'Net');
+  Net.setSession({ accessToken: 'tok_demo', refreshToken: 'ref_demo' }, { persist: false });
+  assert.equal(storage.has('tu_tien_token'), false);
+  assert.equal(storage.has('tu_tien_refresh_token'), false);
+  Net.setSession({ accessToken: 'tok_real', refreshToken: 'ref_real' }, { persist: true });
+  assert.equal(storage.get('tu_tien_token'), 'tok_real');
+
+  let cleared = 0;
+  const authSandbox = vm.createContext({
+    authToken: 'tok_demo',
+    sessionStorage: fakeSessionStorage,
+    document: { getElementById: () => ({ textContent: '', classList: { add() {}, remove() {} } }) },
+    API: { PATHS: { auth: { me: '/api/auth/me', demo: '/api/auth/demo' } } },
+    S: { session: { user: null } },
+    Net: {
+      async get() { return { user: { id: 'u1', username: 'demo_12345' } }; },
+      clearSession() { cleared += 1; },
+    },
+    UI: { notify() {} },
+  });
+  const Auth = runScript('public/js/auth.js', authSandbox, 'Auth');
+  const resumed = await Auth.tryAutoLogin();
+  assert.equal(resumed, false);
+  assert.equal(cleared, 1);
+});
+
+test('Net syncs player preferences via BE socket and applies server preferences cleanly', async () => {
+  const storage = new Map();
+  const sent = [];
+  let appliedZoom = null;
+  let appliedHudScale = null;
+  let appliedCompact = null;
+  let appliedAutoHeal = null;
+  let timerFn = null;
+  const fakeSessionStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+  const netSandbox = vm.createContext({
+    sessionStorage: fakeSessionStorage,
+    AutoLoot: {
+      _enabled: true,
+      isEnabled() { return this._enabled; },
+      setEnabled(v) { this._enabled = Boolean(v); return this._enabled; },
+    },
+    Inventory: {
+      setAutoHealEnabled(v) { appliedAutoHeal = Boolean(v); return appliedAutoHeal; },
+    },
+    VisualEffects: {
+      _enabled: true,
+      setPersistentEffectsEnabled(v) { this._enabled = Boolean(v); return this._enabled; },
+    },
+    Sound: {
+      _sfx: false,
+      _bgm: false,
+      setMuted({ sfxMuted, bgmMuted }) {
+        if (typeof sfxMuted === 'boolean') this._sfx = sfxMuted;
+        if (typeof bgmMuted === 'boolean') this._bgm = bgmMuted;
+      },
+      isSfxMuted() { return this._sfx; },
+      isBgmMuted() { return this._bgm; },
+    },
+    Render: { setCameraZoom(v) { appliedZoom = v; } },
+    UI: {
+      updateAutoLootToggle() {},
+      updateBuffEffectsToggle() {},
+      updateSoundToggle() {},
+      applyHudScale(v) { appliedHudScale = v; },
+      setHudLayout(v) { appliedCompact = v; },
+    },
+    API: { BASE: 'http://localhost:3800', PATHS: { player: { preferences: '/api/player/preferences' } } },
+    S: { session: {}, player: null, inventory: [] },
+    window: { addEventListener() {} },
+    document: { getElementById: () => null },
+    setTimeout(fn) { timerFn = fn; return 1; },
+    clearTimeout() {},
+    console,
+  });
+  const Net = runScript('public/js/net.js', netSandbox, 'Net');
+  netSandbox.__setConnected = vm.runInContext('((v) => { socket = v ? { connected: true } : null; })', netSandbox);
+  netSandbox.__setConnected(true);
+  Net.command = async (type, payload) => { sent.push({ type, payload }); return { ok: true }; };
+
+  Net.applyPreferencesFromServer({
+    autoLoot: false,
+    autoHeal: false,
+    cameraZoom: 1.48,
+    hudScale: 'large',
+    hudCompact: true,
+    sfxMuted: true,
+  });
+  assert.equal(netSandbox.AutoLoot.isEnabled(), false);
+  assert.equal(appliedAutoHeal, false);
+  assert.equal(appliedZoom, 1.48);
+  assert.equal(appliedHudScale, 'large');
+  assert.equal(appliedCompact, true);
+  assert.equal(netSandbox.Sound.isSfxMuted(), true);
+
+  Net.syncPreferences({ cameraZoom: 1.24 });
+  Net.syncPreferences({ hudScale: 'small' });
+  assert.ok(typeof timerFn === 'function');
+  timerFn();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, 'player.preferences');
+  assert.deepEqual({ ...sent[0].payload }, { cameraZoom: 1.24, hudScale: 'small' });
+});
+
+test('GameHub leaderboard renders rankings and UI.whisperTarget opens whisper chat', async () => {
+  const doc = createFakeDocument([
+    'leaderboard-list', 'leaderboard-my-rank', 'hub-modal', 'chat-bar', 'chat-inp', 'kpah-chat-log', 'log-area',
+  ]);
+  const calls = [];
+  const sandbox = vm.createContext({
+    document: doc,
+    authToken: 'tok_user',
+    S: { player: { linhThach: 10, name: 'Me' } },
+    API: { PATHS: { player: { leaderboard: '/api/player/leaderboard' } } },
+    Net: {
+      async get(path) {
+        calls.push(path);
+        return {
+          ok: true,
+          by: 'power',
+          myRank: 11,
+          myPowerRank: 11,
+          myTitle: 'Ngụy Đế',
+          myEntry: { tenCanhGioi: 'Khí Động' },
+          entries: [
+            { rank: 1, name: 'TopOne', tenCanhGioi: 'Ly Hợp', realmStage: 2, profession: 'MAGE', rootName: 'Hỏa', combatPower: 5200, tuVi: 900, imperialTitle: 'Đại Đế', isMe: false },
+            { rank: 11, name: 'Me', tenCanhGioi: 'Khí Động', realmStage: 1, profession: 'MELEE', rootName: 'Kim', combatPower: 1200, tuVi: 250, imperialTitle: 'Ngụy Đế', isMe: true },
+          ],
+        };
+      },
+    },
+    UI: {
+      notify() {},
+      update() {},
+      whisperTarget(name) { calls.push(`whisper:${name}`); },
+    },
+  });
+  const GameHub = runScript('public/js/hub.js', sandbox, 'GameHub');
+  await GameHub.loadLeaderboard();
+  assert.ok(calls.includes('/api/player/leaderboard?limit=20&by=realm'));
+  await GameHub.loadLeaderboard('power');
+  assert.ok(calls.includes('/api/player/leaderboard?limit=20&by=power'));
+  assert.match(doc.getElementById('leaderboard-my-rank').textContent, /Chiến Lực.*#11.*Ngụy Đế/);
+  assert.equal(doc.getElementById('leaderboard-list').children.length, 2);
+  assert.equal(sandbox.S.player.imperialTitle, 'Ngụy Đế');
+
+  sandbox.Net.get = async () => ({
+    ok: true,
+    by: 'realm',
+    myRank: 15,
+    myPowerRank: 15,
+    myTitle: null,
+    myEntry: { tenCanhGioi: 'Khí Động' },
+    entries: [
+      { rank: 15, name: 'Me', tenCanhGioi: 'Khí Động', realmStage: 1, profession: 'MELEE', rootName: 'Kim', combatPower: 1200, tuVi: 250, imperialTitle: null, isMe: true },
+    ],
+  });
+  await GameHub.loadLeaderboard('realm');
+  assert.equal(sandbox.S.player.imperialTitle, null);
+  assert.match(doc.getElementById('leaderboard-my-rank').textContent, /Chưa đạt Đế Cảnh/);
+});
+
+test('GameHub challengeThrone claims Top 10 seat and prompts custom Phong Hào Đại Đế', async () => {
+  const doc = createFakeDocument(['leaderboard-list', 'leaderboard-my-rank', 'leaderboard-edit-title-btn']);
+  const openedModals = [];
+  const notifications = [];
+  const commands = [];
+  const sandbox = vm.createContext({
+    document: doc,
+    authToken: 'tok_real',
+    socket: { connected: true },
+    S: { player: { linhThach: 0, name: 'Challenger11', realmCode: 'DAI_DE', throneSeat: null, imperialTitle: 'Ngụy Đế' } },
+    Auth: { isDemoAccount: () => false },
+    API: { PATHS: { player: { leaderboard: '/api/player/leaderboard', challengeThrone: '/api/player/leaderboard/challenge' } } },
+    Net: {
+      async command(type, payload) {
+        commands.push({ type, payload });
+        return {
+          ok: true,
+          result: {
+            won: true,
+            claimedSeat: 10,
+            powerRank: 10,
+            imperialTitle: 'Đại Đế',
+            loserName: 'DeTen',
+            summary: 'Chiến thắng DeTen!',
+          },
+        };
+      },
+      async get() {
+        return {
+          ok: true,
+          by: 'realm',
+          myRank: 10,
+          myPowerRank: 10,
+          myThroneSeat: 10,
+          myTitle: 'Đại Đế',
+          entries: [
+            { rank: 10, throneSeat: 10, name: 'Challenger11', tenCanhGioi: 'Đại Đế', realmStage: 1, profession: 'MELEE', rootName: 'Lôi', combatPower: 3000, tuVi: 500, imperialTitle: 'Đại Đế', isMe: true },
+          ],
+        };
+      },
+    },
+    UI: {
+      notify(msg, kind) { notifications.push({ msg, kind }); },
+      update() {},
+      openImperialTitleModal(opts) { openedModals.push(opts); },
+    },
+    Sound: { play() {} },
+  });
+  const GameHub = runScript('public/js/hub.js', sandbox, 'GameHub');
+  await GameHub.challengeThrone(10);
+  assert.equal(commands[0].type, 'imperial.challenge');
+  assert.equal(commands[0].payload.seat, 10);
+  assert.equal(sandbox.S.player.throneSeat, 10);
+  assert.equal(openedModals.length, 1);
+  assert.equal(openedModals[0].seat, 10);
+  assert.equal(doc.getElementById('leaderboard-edit-title-btn').hidden, false);
+});

@@ -575,6 +575,9 @@ body {
 .lc-chat {
   color: #80d0ff;
 }
+.lc-party {
+  color: #7ef29a;
+}
 #actions-wrap {
   width: 188px;
   flex-shrink: 0;
@@ -1930,17 +1933,17 @@ body {
 .hud-avatar img.sprite-atlas { width: 400%; height: 400%; border-radius: 0; }
 .hud-avatar::after { inset: 3px; border-color: rgba(136, 222, 216, .28); border-radius: 8px; }
 .hud-bars { width: 184px; gap: 5px; }
-.hud-name-row { align-items: center; gap: 6px; color: #f5e6bd; font: 600 12px/1.2 "Noto Serif SC", serif; }
+.hud-name-row { align-items: center; gap: 6px; color: #f5e6bd; font: 600 13px/1.2 "Noto Serif SC", serif; }
 #ui-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hud-realm { max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d2eee5; background: rgba(74, 146, 131, .18); border: 1px solid rgba(136, 222, 216, .24); border-radius: 999px; padding: 2px 7px; font: 9px/1.3 "Share Tech Mono", monospace; }
-.hud-meta { color: #a5afbe; font-size: 9px; letter-spacing: .1px; }
+.hud-realm { max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d2eee5; background: rgba(74, 146, 131, .18); border: 1px solid rgba(136, 222, 216, .24); border-radius: 999px; padding: 2px 7px; font: 10px/1.3 "Share Tech Mono", monospace; }
+.hud-meta { color: #a5afbe; font-size: 10.5px; letter-spacing: .1px; }
 .hud-meta b { color: #f0d58c; }
 .hud-bar-wrap { height: 12px; border-radius: 999px; background: rgba(3, 7, 13, .88); }
 .hud-bar-bg { border: 1px solid rgba(255, 255, 255, .12); border-radius: inherit; }
 .hud-bar-fill { border-radius: inherit; }
 .bar-hp { background: linear-gradient(90deg, #b94256, #f06b6b); }
 .bar-mp { background: linear-gradient(90deg, #3670b9, #70b8e8); }
-.hud-bar-text { font-size: 8px; line-height: 12px; }
+.hud-bar-text { font-size: 10px; line-height: 12px; font-weight: 700; text-shadow: 0 1px 1px #000; }
 #kpah-hud-topright { top: 14px; right: 204px; min-height: 42px; padding: 6px 9px; border-radius: 12px; }
 .hub-actions { gap: 5px; margin: 0; }
 .hub-action { min-height: 30px; padding: 5px 9px; border-color: rgba(136, 222, 216, .24); border-radius: 8px; background: rgba(23, 42, 53, .72); color: #c8eee4; font-size: 9px; transition: .16s ease; }
@@ -2719,21 +2722,21 @@ body {
   border-radius: 0;
   background: #302b35;
   color: #edcf82;
-  font: 8px/1.2 "Courier New", monospace;
+  font: 10px/1.2 "Courier New", monospace;
 }
 .quest-tracker .pixel-icon { width: 15px; height: 15px; }
-.quest-tracker > strong { color: #ead8a9; font-size: 10px; }
-.quest-tracker-state { color: #d7c88e; font: bold 8px/1.35 "Courier New", monospace; }
+.quest-tracker > strong { color: #ead8a9; font-size: 11.5px; }
+.quest-tracker-state { color: #d7c88e; font: bold 10px/1.35 "Courier New", monospace; }
 .quest-tracker-state--ready,
 .quest-tracker-state--available { color: #f1cf73; }
-.quest-tracker-objective { color: #c3bcac; font-size: 9px; }
-.quest-tracker-location { color: #afd39e; font: 8px/1.35 "Courier New", monospace; }
-.quest-tracker-go { align-self: flex-start; min-height: 24px; padding: 3px 8px; border: 1px solid #6f9a5c; border-radius: 3px; background: #22351f; color: #dff0d3; font: bold 8px/1.2 "Courier New", monospace; cursor: pointer; pointer-events: auto; }
+.quest-tracker-objective { color: #c3bcac; font-size: 10.5px; }
+.quest-tracker-location { color: #afd39e; font: 10px/1.35 "Courier New", monospace; }
+.quest-tracker-go { align-self: flex-start; min-height: 24px; padding: 3px 8px; border: 1px solid #6f9a5c; border-radius: 3px; background: #22351f; color: #dff0d3; font: bold 10px/1.2 "Courier New", monospace; cursor: pointer; pointer-events: auto; }
 .quest-tracker-go[hidden] { display: none; }
-.quest-tracker-guide { color: #c3bcac; font-size: 8px; line-height: 1.4; overflow-wrap: anywhere; }
+.quest-tracker-guide { color: #c3bcac; font-size: 10px; line-height: 1.4; overflow-wrap: anywhere; }
 .quest-tracker-progress { height: 8px; border: 1px solid #09080e; background: #111017; }
 .quest-tracker-progress span { display: block; height: 100%; background: #9b8048; }
-.quest-tracker small { align-self: flex-end; color: #c9c0ad; font: 8px/1 "Courier New", monospace; }
+.quest-tracker small { align-self: flex-end; color: #c9c0ad; font: 10px/1 "Courier New", monospace; }
 .bottom-btns kbd {
   padding: 1px 3px;
   border: 1px solid #655b49;
@@ -3019,15 +3022,83 @@ body {
 .game-dialog-actions .sbtn:focus-visible { outline: 2px solid #88ded8; outline-offset: 2px; }
 .game-dialog-actions .game-dialog-accept { border-color: var(--gold2); color: var(--gold2); background: #2a2340; }
 
-/* Small screens: shrink HUD clusters so monsters in the play area stay visible */
-@media (max-width: 1366px), (max-height: 800px) {
-  #kpah-hud-left, #kpah-hud-bottomright, #map-widget, #kpah-hud-topright { zoom: .78; }
-}
-@media (max-width: 1024px), (max-height: 640px) {
-  #kpah-hud-left, #kpah-hud-bottomright, #map-widget, #kpah-hud-topright { zoom: .66; }
-}
+/* Desktop HUD scaling is now driven uniformly by --hud-scale in game-hub.css. */
 
 /* PK flag toggle (Tu luyện / Tàn sát) */
 .pk-toggle { font: 700 11px/1 inherit; padding: 4px 8px; border-radius: 8px; cursor: pointer; border: 1px solid #5f7f6a; background: #17251d; color: #b9efc8; }
 .pk-toggle[data-mode="TAN_SAT"] { border-color: #b8433a; background: #3a1412; color: #ffb3a8; box-shadow: 0 0 8px rgba(255, 70, 60, .45); }
 .pk-toggle:hover { filter: brightness(1.15); }
+
+/* Party HUD & invite banner */
+.party-hud {
+  width: 210px;
+  background: rgba(16, 14, 24, 0.86);
+  border: 1px solid rgba(232, 200, 112, 0.42);
+  border-radius: 6px;
+  padding: 5px 7px;
+  font-size: 11px;
+  color: #efe7d2;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.party-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 11.5px;
+  color: #f0cf7b;
+}
+.party-actions { display: flex; gap: 4px; }
+.party-list { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
+.party-row {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(126, 242, 154, 0.22);
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+.party-row.is-me { border-color: rgba(240, 207, 123, 0.45); }
+.party-row-top { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+.party-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #7ef29a; font-weight: 700; }
+.party-prof { font-size: 9.5px; padding: 0 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); color: #d8d0b8; }
+.party-kick { background: transparent; border: none; color: #ff8e8e; cursor: pointer; font-size: 10px; padding: 0 2px; line-height: 1; }
+.party-kick:hover { color: #ff5252; }
+.party-hp-bar { position: relative; height: 12px; background: #1d1518; border: 1px solid #3c2f2d; border-radius: 2px; overflow: hidden; }
+.party-hp-fill { height: 100%; background: linear-gradient(90deg, #1f8f4d, #2ecc71); transition: width 0.15s ease; }
+.party-hp-text { position: absolute; inset: 0; font-size: 9.5px; line-height: 11px; text-align: center; color: #fff; text-shadow: 0 1px 1px #000; }
+.party-map { display: block; margin-top: 2px; font-size: 9.5px; color: #9ecbff; }
+.party-btn {
+  border: 1px solid rgba(232, 200, 112, 0.55);
+  background: #272234;
+  color: #f4df9d;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+#log-area { font-size: 11px; line-height: 1.38; }
+.party-btn:hover { filter: brightness(1.15); }
+.party-btn-accept { border-color: #2ecc71; background: #173524; color: #9ef7bc; }
+.party-btn-danger { border-color: #c0524c; background: #381818; color: #ffb3ad; }
+.party-invite-banner {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(18, 16, 28, 0.95);
+  border: 1px solid #2ecc71;
+  border-radius: 6px;
+  color: #f0f7f2;
+  font-size: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+.party-invite-banner[hidden] { display: none; }
+.party-invite-actions { display: flex; gap: 6px; }
+.target-party-btn { background: #173524; border-color: #2ecc71; color: #9ef7bc; }

@@ -215,9 +215,17 @@ const Combat = {
   // ── Hệ thống mục tiêu thống nhất: S.target là quái HOẶC người chơi khác (PK) ──
   isPlayerTarget(t) { return Boolean(t) && S.players?.get?.(t.id) === t; },
 
-  // Người chơi chỉ bị đánh khi còn sống và một trong hai bên đang Tàn sát.
+  // Người chơi chỉ bị đánh khi còn sống, không phải đồng đội, và một trong hai bên đang Tàn sát.
   canAttackPlayer(p) {
-    return Number(p?.hp) > 0 && (S.pkMode === "TAN_SAT" || p.pkMode === "TAN_SAT");
+    if (!p || !(Number(p?.hp) > 0)) return false;
+    if (typeof PartyUI !== "undefined" && PartyUI.isTeammate?.(p)) return false;
+    return S.pkMode === "TAN_SAT" || p.pkMode === "TAN_SAT";
+  },
+
+  canAttackTarget(t) {
+    if (!t) return false;
+    if (this.isPlayerTarget(t)) return this.canAttackPlayer(t);
+    return !t.dead && Number(t.hp) > 0;
   },
 
   // Khoảng cách (đơn vị thế giới) từ nhân vật đến mục tiêu — dùng vị trí logic mới nhất từ server.
@@ -225,13 +233,16 @@ const Combat = {
     return t && S.player ? dist(S.player.px, S.player.py, t.px, t.py) : Infinity;
   },
 
-  // Dọn mục tiêu không còn hợp lệ (quái chết, người chơi rời map/chết/không còn PK được).
+  // Dọn mục tiêu không còn hợp lệ (quái chết, người chơi rời map hoặc hết máu).
+  // Giữ người chơi đang Tu luyện trong S.target để vẫn bấm được nút "Mời đội".
   validateTarget() {
     const t = S.target;
     if (!t) return;
     if (this.isPlayerTarget(t)) {
-      if (!this.canAttackPlayer(t)) S.target = null;
-    } else if (t.dead) S.target = null;
+      if (!(Number(t.hp) > 0)) S.target = null;
+    } else if (t.dead || (Array.isArray(S.monsters) && !S.monsters.includes(t))) {
+      S.target = null;
+    }
   },
 
   // Đòn thường lên mục tiêu (mặc định: mục tiêu đang chọn), tự chọn đúng loại quái / người chơi.
@@ -278,6 +289,10 @@ const Combat = {
   attackPlayer(p) {
     if (!socket?.connected || !Net._isOnline || !p || !S.player) return;
     if (S.player.dead || S.atkCd > 0 || S.combatGcd > 0 || S.combatPending || !(Number(p.hp) > 0)) return;
+    if (typeof PartyUI !== "undefined" && PartyUI.isTeammate?.(p)) {
+      UI.notify?.("Không thể tấn công đồng đội trong tổ đội.", "warning");
+      return;
+    }
     if (S.pkMode !== "TAN_SAT" && p.pkMode !== "TAN_SAT") {
       UI.notify?.("Bật chế độ Tàn sát để tấn công người đang Tu luyện.", "warning");
       return;
